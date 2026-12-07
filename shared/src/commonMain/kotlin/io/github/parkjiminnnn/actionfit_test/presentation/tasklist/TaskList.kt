@@ -20,8 +20,11 @@ import androidx.compose.ui.unit.dp
 import io.github.parkjiminnnn.actionfit_test.domain.model.Task
 import io.github.parkjiminnnn.actionfit_test.presentation.theme.AppTheme
 
-/** 끝에서 이만큼 남았을 때 다음 페이지를 미리 요청한다. */
-private const val LOAD_MORE_THRESHOLD = 3
+/**
+ * 끝에서 이만큼 남았을 때 다음 페이지를 미리 요청한다.
+ * 한 화면에 보이는 항목 수(약 5개)만큼 남겨, 응답을 기다리는 동안 스크롤해도 목록 끝에 닿지 않도록 한다.
+ */
+private const val LOAD_MORE_THRESHOLD = 5
 
 /**
  * 할 일 목록과 무한 스크롤.
