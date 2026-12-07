@@ -28,6 +28,11 @@
     <string name="priority_high">높음</string>
     <string name="priority_label">우선순위 %1$s</string>
     <string name="filter_all">전체</string>
+    <string name="sort_due_date">마감일순</string>
+    <string name="sort_priority">우선순위순</string>
+    <string name="sort_created_at">생성일순</string>
+    <string name="order_asc">오름차순</string>
+    <string name="order_desc">내림차순</string>
 
     <!-- 날짜 -->
     <string name="due_date_none">마감일 없음</string>
