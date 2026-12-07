@@ -1,0 +1,37 @@
+<resources>
+    <string name="app_name">할 일</string>
+
+    <!-- 공통 -->
+    <string name="common_retry">다시 시도</string>
+    <string name="common_loading">불러오는 중</string>
+    <string name="common_back">뒤로 가기</string>
+
+    <!-- 화면 제목 -->
+    <string name="title_login">로그인</string>
+    <string name="title_task_list">할 일</string>
+    <string name="title_task_detail">할 일 상세</string>
+    <string name="title_task_create">할 일 추가</string>
+    <string name="title_task_edit">할 일 수정</string>
+
+    <!-- 상태 / 우선순위 -->
+    <string name="status_todo">할 일</string>
+    <string name="status_doing">진행 중</string>
+    <string name="status_done">완료</string>
+    <string name="status_change_hint">%1$s, 탭하면 %2$s(으)로 변경</string>
+    <string name="priority_low">낮음</string>
+    <string name="priority_medium">보통</string>
+    <string name="priority_high">높음</string>
+    <string name="priority_label">우선순위 %1$s</string>
+
+    <!-- 날짜 -->
+    <string name="due_date_none">마감일 없음</string>
+
+    <!-- 에러 -->
+    <string name="error_invalid_credentials">이메일 또는 비밀번호가 올바르지 않습니다.</string>
+    <string name="error_unauthorized">로그인이 만료되었습니다. 다시 로그인해 주세요.</string>
+    <string name="error_forbidden">접근 권한이 없습니다.</string>
+    <string name="error_not_found">삭제되었거나 존재하지 않는 할 일입니다.</string>
+    <string name="error_validation">입력값을 확인해 주세요.</string>
+    <string name="error_network">네트워크에 연결할 수 없습니다. 연결 상태를 확인해 주세요.</string>
+    <string name="error_server">일시적인 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.</string>
+</resources>
