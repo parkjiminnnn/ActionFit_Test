@@ -5,6 +5,7 @@
     <string name="common_retry">다시 시도</string>
     <string name="common_loading">불러오는 중</string>
     <string name="common_back">뒤로 가기</string>
+    <string name="common_cancel">취소</string>
 
     <!-- 화면 제목 -->
     <string name="title_login">로그인</string>
@@ -23,6 +24,17 @@
     <string name="task_add">할 일 추가</string>
     <string name="menu_more">더보기</string>
     <string name="logout">로그아웃</string>
+
+    <!-- 할 일 상세 -->
+    <string name="detail_due_date">마감일</string>
+    <string name="detail_description">내용</string>
+    <string name="detail_created_at">생성</string>
+    <string name="detail_updated_at">수정</string>
+    <string name="detail_none">없음</string>
+    <string name="delete_confirm_title">할 일 삭제</string>
+    <string name="delete_confirm_message">이 할 일을 삭제할까요? 삭제한 할 일은 되돌릴 수 없습니다.</string>
+    <string name="delete">삭제</string>
+    <string name="edit">수정</string>
 
     <!-- 상태 / 우선순위 -->
     <string name="status_todo">할 일</string>
