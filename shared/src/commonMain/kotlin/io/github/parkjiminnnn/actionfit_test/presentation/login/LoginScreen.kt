@@ -2,37 +2,22 @@ package io.github.parkjiminnnn.actionfit_test.presentation.login
 
 import actionfit_test.shared.generated.resources.Res
 import actionfit_test.shared.generated.resources.app_name
-import actionfit_test.shared.generated.resources.common_loading
 import actionfit_test.shared.generated.resources.error_invalid_credentials
-import actionfit_test.shared.generated.resources.login_email
-import actionfit_test.shared.generated.resources.login_password
-import actionfit_test.shared.generated.resources.login_submit
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import io.github.parkjiminnnn.actionfit_test.presentation.theme.AppTheme
@@ -67,35 +52,17 @@ fun LoginScreen(
                 modifier = Modifier.padding(bottom = 16.dp),
             )
 
-            OutlinedTextField(
+            EmailField(
                 value = state.email,
                 onValueChange = onEmailChange,
-                label = { Text(stringResource(Res.string.login_email)) },
                 enabled = !state.isLoading,
-                singleLine = true,
-                keyboardOptions =
-                    KeyboardOptions(
-                        keyboardType = KeyboardType.Email,
-                        imeAction = ImeAction.Next,
-                        autoCorrectEnabled = false,
-                    ),
-                modifier = Modifier.fillMaxWidth(),
             )
 
-            OutlinedTextField(
+            PasswordField(
                 value = state.password,
                 onValueChange = onPasswordChange,
-                label = { Text(stringResource(Res.string.login_password)) },
                 enabled = !state.isLoading,
-                singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions =
-                    KeyboardOptions(
-                        keyboardType = KeyboardType.Password,
-                        imeAction = ImeAction.Done,
-                    ),
-                keyboardActions = KeyboardActions(onDone = { if (state.canSubmit) onLoginClick() }),
-                modifier = Modifier.fillMaxWidth(),
+                onDone = { if (state.canSubmit) onLoginClick() },
             )
 
             state.error?.let { error ->
@@ -108,21 +75,11 @@ fun LoginScreen(
                 )
             }
 
-            Button(
-                onClick = onLoginClick,
+            LoginButton(
+                isLoading = state.isLoading,
                 enabled = state.canSubmit,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                if (state.isLoading) {
-                    val loading = stringResource(Res.string.common_loading)
-                    CircularProgressIndicator(
-                        strokeWidth = 2.dp,
-                        modifier = Modifier.size(20.dp).semantics { contentDescription = loading },
-                    )
-                } else {
-                    Text(stringResource(Res.string.login_submit))
-                }
-            }
+                onClick = onLoginClick,
+            )
         }
     }
 }
