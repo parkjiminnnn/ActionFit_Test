@@ -18,6 +18,10 @@
     <string name="login_password">비밀번호</string>
     <string name="login_submit">로그인</string>
 
+    <!-- 할 일 목록 -->
+    <string name="menu_more">더보기</string>
+    <string name="logout">로그아웃</string>
+
     <!-- 상태 / 우선순위 -->
     <string name="status_todo">할 일</string>
     <string name="status_doing">진행 중</string>
