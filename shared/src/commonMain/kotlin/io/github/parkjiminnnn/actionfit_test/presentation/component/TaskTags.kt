@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
@@ -95,6 +96,10 @@ fun StatusChip(
                 modifier.clearAndSetSemantics {
                     contentDescription = hint
                     role = Role.Button
+                    onClick {
+                        onClick()
+                        true
+                    }
                 },
         ) {
             TagText(label)
