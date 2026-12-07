@@ -1,0 +1,103 @@
+package io.github.parkjiminnnn.actionfit_test.presentation.tasklist
+
+import actionfit_test.shared.generated.resources.Res
+import actionfit_test.shared.generated.resources.error_network
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import io.github.parkjiminnnn.actionfit_test.domain.model.Task
+import io.github.parkjiminnnn.actionfit_test.presentation.theme.AppTheme
+
+/** 끝에서 이만큼 남았을 때 다음 페이지를 미리 요청한다. */
+private const val LOAD_MORE_THRESHOLD = 3
+
+/**
+ * 할 일 목록과 무한 스크롤.
+ *
+ * 목록 끝에 가까워지면 [onLoadMore]를 부른다. 다음 페이지를 기다리는 중([LoadMoreState.HasMore])일 때만 부르므로,
+ * 요청 중이거나 실패했거나 마지막 페이지면 다시 부르지 않는다. 실패 후에는 맨 아래 재시도 버튼으로만 다시 요청한다.
+ */
+@Composable
+internal fun TaskList(
+    tasks: List<Task>,
+    loadMore: LoadMoreState,
+    onTaskClick: (Task) -> Unit,
+    onTaskStatusClick: (Task) -> Unit,
+    onLoadMore: () -> Unit,
+    onRetryLoadMore: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val listState = rememberLazyListState()
+    val isNearEnd by remember {
+        derivedStateOf {
+            val layoutInfo = listState.layoutInfo
+            val lastVisibleIndex = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: return@derivedStateOf false
+            lastVisibleIndex >= layoutInfo.totalItemsCount - 1 - LOAD_MORE_THRESHOLD
+        }
+    }
+    val currentOnLoadMore by rememberUpdatedState(onLoadMore)
+
+    // 끝에 가까워졌거나, 한 페이지를 받은 뒤에도 여전히 끝 근처면(화면보다 목록이 짧은 경우) 다음 페이지를 요청한다.
+    LaunchedEffect(isNearEnd, loadMore) {
+        if (isNearEnd && loadMore == LoadMoreState.HasMore) currentOnLoadMore()
+    }
+
+    LazyColumn(
+        state = listState,
+        modifier = modifier,
+        // 마지막 항목이 추가 버튼에 가려지지 않도록 아래 여백을 둔다.
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 88.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(tasks, key = { it.id }) { task ->
+            TaskItem(
+                task = task,
+                onClick = { onTaskClick(task) },
+                onStatusClick = { onTaskStatusClick(task) },
+            )
+        }
+        item(key = "load_more_footer") {
+            LoadMoreFooter(state = loadMore, onRetry = onRetryLoadMore)
+        }
+    }
+}
+
+@Preview
+@Composable
+private fun TaskListLoadingMorePreview() {
+    TaskListPreviewOf(LoadMoreState.Loading)
+}
+
+@Preview
+@Composable
+private fun TaskListLoadMoreErrorPreview() {
+    TaskListPreviewOf(LoadMoreState.Error(Res.string.error_network))
+}
+
+@Composable
+private fun TaskListPreviewOf(loadMore: LoadMoreState) {
+    AppTheme {
+        Surface {
+            TaskList(
+                tasks = PreviewTasks,
+                loadMore = loadMore,
+                onTaskClick = {},
+                onTaskStatusClick = {},
+                onLoadMore = {},
+                onRetryLoadMore = {},
+            )
+        }
+    }
+}
