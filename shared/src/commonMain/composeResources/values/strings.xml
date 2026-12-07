@@ -13,6 +13,11 @@
     <string name="title_task_create">할 일 추가</string>
     <string name="title_task_edit">할 일 수정</string>
 
+    <!-- 로그인 -->
+    <string name="login_email">이메일</string>
+    <string name="login_password">비밀번호</string>
+    <string name="login_submit">로그인</string>
+
     <!-- 상태 / 우선순위 -->
     <string name="status_todo">할 일</string>
     <string name="status_doing">진행 중</string>
