@@ -14,7 +14,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
@@ -37,7 +37,8 @@ fun TaskDetailScreen(
     onEditClick: () -> Unit,
     onDeleteConfirm: () -> Unit,
 ) {
-    var showDeleteDialog by remember { mutableStateOf(false) }
+    // 화면 회전 등으로 화면이 다시 만들어져도 다이얼로그가 닫히지 않도록 저장한다.
+    var showDeleteDialog by rememberSaveable { mutableStateOf(false) }
     val loaded = state as? TaskDetailUiState.Loaded
 
     Scaffold(
@@ -69,7 +70,8 @@ fun TaskDetailScreen(
         }
     }
 
-    if (showDeleteDialog) {
+    // 저장된 값이 남아 있어도 할 일을 불러오지 않았거나 삭제 중이면 띄우지 않는다.
+    if (showDeleteDialog && loaded?.isDeleting == false) {
         DeleteConfirmDialog(
             onConfirm = {
                 showDeleteDialog = false
