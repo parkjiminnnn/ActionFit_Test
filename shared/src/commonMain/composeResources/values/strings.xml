@@ -24,6 +24,13 @@
     <string name="menu_more">더보기</string>
     <string name="logout">로그아웃</string>
 
+    <!-- 할 일 상세 -->
+    <string name="detail_due_date">마감일</string>
+    <string name="detail_description">내용</string>
+    <string name="detail_created_at">생성</string>
+    <string name="detail_updated_at">수정</string>
+    <string name="detail_none">없음</string>
+
     <!-- 상태 / 우선순위 -->
     <string name="status_todo">할 일</string>
     <string name="status_doing">진행 중</string>
