@@ -19,6 +19,7 @@
     <string name="login_submit">로그인</string>
 
     <!-- 할 일 목록 -->
+    <string name="task_list_empty">할 일이 없습니다.</string>
     <string name="task_add">할 일 추가</string>
     <string name="menu_more">더보기</string>
     <string name="logout">로그아웃</string>
