@@ -43,11 +43,13 @@ internal fun TaskList(
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
+    // derivedStateOf는 처음 만든 람다를 계속 쓰므로, 바뀌는 목록 크기는 State로 읽어야 최신 값이 반영된다.
+    val lastTaskIndex by rememberUpdatedState(tasks.lastIndex)
     val isNearEnd by remember {
         derivedStateOf {
-            val layoutInfo = listState.layoutInfo
-            val lastVisibleIndex = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: return@derivedStateOf false
-            lastVisibleIndex >= layoutInfo.totalItemsCount - 1 - LOAD_MORE_THRESHOLD
+            val lastVisibleIndex = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: return@derivedStateOf false
+            // 맨 아래 푸터는 항목 수에 넣지 않는다. 할 일 기준으로 LOAD_MORE_THRESHOLD개가 남았을 때 요청한다.
+            lastVisibleIndex >= lastTaskIndex - LOAD_MORE_THRESHOLD
         }
     }
     val currentOnLoadMore by rememberUpdatedState(onLoadMore)
