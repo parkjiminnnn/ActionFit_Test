@@ -27,6 +27,7 @@
     <string name="priority_medium">보통</string>
     <string name="priority_high">높음</string>
     <string name="priority_label">우선순위 %1$s</string>
+    <string name="filter_all">전체</string>
 
     <!-- 날짜 -->
     <string name="due_date_none">마감일 없음</string>
