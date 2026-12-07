@@ -3,6 +3,7 @@ package io.github.parkjiminnnn.actionfit_test.presentation.login
 import actionfit_test.shared.generated.resources.Res
 import actionfit_test.shared.generated.resources.app_name
 import actionfit_test.shared.generated.resources.common_loading
+import actionfit_test.shared.generated.resources.error_invalid_credentials
 import actionfit_test.shared.generated.resources.login_email
 import actionfit_test.shared.generated.resources.login_password
 import actionfit_test.shared.generated.resources.login_submit
@@ -32,7 +33,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import io.github.parkjiminnnn.actionfit_test.presentation.theme.AppTheme
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -121,5 +124,49 @@ fun LoginScreen(
                 }
             }
         }
+    }
+}
+
+@Preview
+@Composable
+private fun LoginScreenPreview() {
+    AppTheme {
+        LoginScreen(
+            state = LoginUiState(),
+            onEmailChange = {},
+            onPasswordChange = {},
+            onLoginClick = {},
+        )
+    }
+}
+
+@Preview
+@Composable
+private fun LoginScreenLoadingPreview() {
+    AppTheme {
+        LoginScreen(
+            state = LoginUiState(email = "user@test.com", password = "password", isLoading = true),
+            onEmailChange = {},
+            onPasswordChange = {},
+            onLoginClick = {},
+        )
+    }
+}
+
+@Preview
+@Composable
+private fun LoginScreenErrorPreview() {
+    AppTheme {
+        LoginScreen(
+            state =
+                LoginUiState(
+                    email = "user@test.com",
+                    password = "wrong",
+                    error = Res.string.error_invalid_credentials,
+                ),
+            onEmailChange = {},
+            onPasswordChange = {},
+            onLoginClick = {},
+        )
     }
 }
