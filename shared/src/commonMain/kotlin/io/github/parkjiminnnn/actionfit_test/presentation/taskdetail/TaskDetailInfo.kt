@@ -22,15 +22,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import io.github.parkjiminnnn.actionfit_test.domain.model.Task
-import io.github.parkjiminnnn.actionfit_test.domain.model.TaskPriority
-import io.github.parkjiminnnn.actionfit_test.domain.model.TaskStatus
 import io.github.parkjiminnnn.actionfit_test.presentation.component.PriorityBadge
 import io.github.parkjiminnnn.actionfit_test.presentation.component.StatusChip
 import io.github.parkjiminnnn.actionfit_test.presentation.format.toDisplayText
 import io.github.parkjiminnnn.actionfit_test.presentation.theme.AppTheme
-import kotlinx.datetime.LocalDate
 import org.jetbrains.compose.resources.stringResource
-import kotlin.time.Instant
 
 /**
  * 할 일의 모든 정보. 제목, 상태, 우선순위, 마감일, 내용, 생성·수정 시각을 보여준다.
@@ -121,16 +117,3 @@ private fun TaskDetailInfoEmptyFieldsPreview() {
         }
     }
 }
-
-private val PreviewTask =
-    Task(
-        id = "t_1",
-        userId = "u_1",
-        title = "과제 README 작성",
-        description = "필수 항목 8개를 채우고, 빌드 방법과 API 명세를 정리한다.",
-        status = TaskStatus.DOING,
-        priority = TaskPriority.HIGH,
-        dueDate = LocalDate(2026, 12, 9),
-        createdAt = Instant.parse("2026-12-01T09:00:00Z"),
-        updatedAt = Instant.parse("2026-12-07T05:30:00Z"),
-    )
