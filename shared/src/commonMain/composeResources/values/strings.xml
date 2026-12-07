@@ -30,6 +30,7 @@
 
     <!-- 날짜 -->
     <string name="due_date_none">마감일 없음</string>
+    <string name="due_date_label">마감 %1$s</string>
 
     <!-- 에러 -->
     <string name="error_invalid_credentials">이메일 또는 비밀번호가 올바르지 않습니다.</string>
