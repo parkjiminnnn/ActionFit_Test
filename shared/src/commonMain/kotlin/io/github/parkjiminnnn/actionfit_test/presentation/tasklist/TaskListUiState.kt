@@ -10,6 +10,8 @@ import org.jetbrains.compose.resources.StringResource
 data class TaskListUiState(
     val filter: TaskFilter = TaskFilter(),
     val content: TaskListContent = TaskListContent.Loading,
+    /** 목록은 그대로 두고 잠깐 알릴 실패 문구(빠른 상태 변경 실패 등). 스낵바로 보여준 뒤 지운다. */
+    val message: StringResource? = null,
 )
 
 /** 사용자가 고른 조회 조건. 본문이 로딩·에러여도 유지된다. */

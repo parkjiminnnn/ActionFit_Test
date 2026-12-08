@@ -9,7 +9,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
@@ -22,6 +28,7 @@ import io.github.parkjiminnnn.actionfit_test.presentation.component.EmptyContent
 import io.github.parkjiminnnn.actionfit_test.presentation.component.ErrorContent
 import io.github.parkjiminnnn.actionfit_test.presentation.component.LoadingContent
 import io.github.parkjiminnnn.actionfit_test.presentation.theme.AppTheme
+import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -42,10 +49,22 @@ fun TaskListScreen(
     onRetry: () -> Unit,
     onAddClick: () -> Unit,
     onLogoutClick: () -> Unit,
+    onMessageShown: () -> Unit,
 ) {
+    val snackbarHostState = remember { SnackbarHostState() }
+    val currentOnMessageShown by rememberUpdatedState(onMessageShown)
+
+    // 스낵바가 사라진 뒤에 지운다. 표시 중에 화면이 회전하면 값이 남아 있으므로 다시 보여준다.
+    LaunchedEffect(state.message) {
+        val message = state.message ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(getString(message))
+        currentOnMessageShown()
+    }
+
     Scaffold(
         topBar = { TaskListTopBar(onLogoutClick = onLogoutClick) },
         floatingActionButton = { AddTaskButton(onClick = onAddClick) },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
             Row(
@@ -126,6 +145,7 @@ private fun TaskListScreenPreviewOf(state: TaskListUiState) {
             onRetry = {},
             onAddClick = {},
             onLogoutClick = {},
+            onMessageShown = {},
         )
     }
 }

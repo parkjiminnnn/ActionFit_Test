@@ -4,17 +4,17 @@ import actionfit_test.shared.generated.resources.Res
 import actionfit_test.shared.generated.resources.title_task_create
 import actionfit_test.shared.generated.resources.title_task_detail
 import actionfit_test.shared.generated.resources.title_task_edit
-import actionfit_test.shared.generated.resources.title_task_list
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.parkjiminnnn.actionfit_test.di.AppContainer
 import io.github.parkjiminnnn.actionfit_test.presentation.login.LoginScreen
 import io.github.parkjiminnnn.actionfit_test.presentation.login.LoginViewModel
-import kotlinx.coroutines.launch
+import io.github.parkjiminnnn.actionfit_test.presentation.tasklist.TaskListScreen
+import io.github.parkjiminnnn.actionfit_test.presentation.tasklist.TaskListViewModel
+import io.github.parkjiminnnn.actionfit_test.domain.usecase.ToggleTaskStatusUseCase
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
@@ -67,15 +67,28 @@ fun AppNavHost(
         }
 
         composable<TaskListRoute> {
-            val scope = rememberCoroutineScope()
-            PlaceholderScreen(
-                title = stringResource(Res.string.title_task_list),
-                actions =
-                    listOf(
-                        "할 일 t_1 열기" to { navController.navigate(TaskDetailRoute(taskId = "t_1")) },
-                        "할 일 추가" to { navController.navigate(TaskFormRoute()) },
-                        "로그아웃" to { scope.launch { container.authRepository.logout() } },
-                    ),
+            val viewModel =
+                viewModel {
+                    TaskListViewModel(
+                        taskRepository = container.taskRepository,
+                        authRepository = container.authRepository,
+                        toggleTaskStatus = ToggleTaskStatusUseCase(container.taskRepository),
+                    )
+                }
+            val state by viewModel.state.collectAsStateWithLifecycle()
+            TaskListScreen(
+                state = state,
+                onStatusFilterSelect = viewModel::onStatusFilterSelect,
+                onSortSelect = viewModel::onSortSelect,
+                onOrderSelect = viewModel::onOrderSelect,
+                onTaskClick = { task -> navController.navigate(TaskDetailRoute(taskId = task.id)) },
+                onTaskStatusClick = viewModel::onTaskStatusClick,
+                onLoadMore = viewModel::loadMore,
+                onRetryLoadMore = viewModel::retryLoadMore,
+                onRetry = viewModel::retry,
+                onAddClick = { navController.navigate(TaskFormRoute()) },
+                onLogoutClick = viewModel::logout,
+                onMessageShown = viewModel::onMessageShown,
             )
         }
 
