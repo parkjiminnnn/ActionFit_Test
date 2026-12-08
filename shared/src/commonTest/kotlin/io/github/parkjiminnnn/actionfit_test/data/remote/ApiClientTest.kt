@@ -128,6 +128,19 @@ class ApiClientTest {
         }
 
     @Test
+    fun 필드별_에러가_과제_부록_A처럼_문자열이어도_검증_실패로_바꾼다() =
+        runTest {
+            val fields = """{ "title": "제목을 입력하세요" }"""
+
+            val error =
+                assertFailsWith<DomainError.Validation> {
+                    client { error(HttpStatusCode.BadRequest, "VALIDATION_ERROR", fields) }.request<UserResponse> { url("x") }
+                }
+
+            assertTrue(error.fields.isEmpty())
+        }
+
+    @Test
     fun 모르는_에러_코드는_Server로_바꾸고_코드를_남긴다() =
         runTest {
             val error =

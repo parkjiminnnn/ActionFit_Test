@@ -1,6 +1,7 @@
 package io.github.parkjiminnnn.actionfit_test.data.remote
 
 import io.github.parkjiminnnn.actionfit_test.data.remote.dto.response.ApiResponse
+import io.github.parkjiminnnn.actionfit_test.data.remote.dto.response.ErrorResponse
 import io.github.parkjiminnnn.actionfit_test.data.remote.mapper.toDomainError
 import io.github.parkjiminnnn.actionfit_test.data.session.SessionStorage
 import io.github.parkjiminnnn.actionfit_test.domain.error.DomainError
@@ -18,6 +19,8 @@ import io.ktor.serialization.kotlinx.json.json
 import kotlinx.io.IOException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * 서버와 통신하는 HTTP 클라이언트.
@@ -98,7 +101,21 @@ class ApiClient(
 
     /**
      * 실패 응답 본문에서 에러를 꺼낸다.
-     * JSON이 아니면(예: 게이트웨이의 HTML 에러 페이지) null을 돌려주고, 그러면 상태 코드로 판단한다.
+     *
+     * - `fields` 형식이 명세와 달라 전체를 읽지 못하면(예: 과제 부록 A의 문자열 메시지) `code`와 `message`만 다시 읽는다.
+     *   그러면 `fields`는 null이 되고, 에러 코드로는 그대로 판단할 수 있다.
+     * - JSON이 아니면(예: 게이트웨이의 HTML 에러 페이지) null을 돌려주고, 그러면 상태 코드로 판단한다.
      */
-    private fun parseError(body: String) = runCatching { json.decodeFromString<ApiResponse<JsonElement>>(body).error }.getOrNull()
+    private fun parseError(body: String): ErrorResponse? =
+        runCatching { json.decodeFromString<ApiResponse<JsonElement>>(body).error }
+            .recoverCatching { parseCodeOnly(body) }
+            .getOrNull()
+
+    private fun parseCodeOnly(body: String): ErrorResponse? {
+        val error = json.parseToJsonElement(body).jsonObject["error"]?.jsonObject ?: return null
+        return ErrorResponse(
+            code = error.getValue("code").jsonPrimitive.content,
+            message = error["message"]?.jsonPrimitive?.content.orEmpty(),
+        )
+    }
 }
