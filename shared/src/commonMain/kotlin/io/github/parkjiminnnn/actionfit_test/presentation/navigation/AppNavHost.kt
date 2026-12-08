@@ -1,8 +1,5 @@
 package io.github.parkjiminnnn.actionfit_test.presentation.navigation
 
-import actionfit_test.shared.generated.resources.Res
-import actionfit_test.shared.generated.resources.title_task_create
-import actionfit_test.shared.generated.resources.title_task_edit
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -13,8 +10,11 @@ import io.github.parkjiminnnn.actionfit_test.presentation.login.LoginScreen
 import io.github.parkjiminnnn.actionfit_test.presentation.login.LoginViewModel
 import io.github.parkjiminnnn.actionfit_test.presentation.taskdetail.TaskDetailScreen
 import io.github.parkjiminnnn.actionfit_test.presentation.taskdetail.TaskDetailViewModel
+import io.github.parkjiminnnn.actionfit_test.presentation.taskform.TaskFormScreen
+import io.github.parkjiminnnn.actionfit_test.presentation.taskform.TaskFormViewModel
 import io.github.parkjiminnnn.actionfit_test.presentation.tasklist.TaskListScreen
 import io.github.parkjiminnnn.actionfit_test.presentation.tasklist.TaskListViewModel
+import io.github.parkjiminnnn.actionfit_test.domain.usecase.SaveTaskUseCase
 import io.github.parkjiminnnn.actionfit_test.domain.usecase.ToggleTaskStatusUseCase
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -23,7 +23,6 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
-import org.jetbrains.compose.resources.stringResource
 
 /**
  * 앱 전체 화면 이동.
@@ -110,16 +109,28 @@ fun AppNavHost(
 
         composable<TaskFormRoute> { entry ->
             val route = entry.toRoute<TaskFormRoute>()
-            val title =
-                if (route.taskId == null) {
-                    stringResource(Res.string.title_task_create)
-                } else {
-                    stringResource(Res.string.title_task_edit) + " (${route.taskId})"
+            val viewModel =
+                viewModel {
+                    TaskFormViewModel(
+                        taskId = route.taskId,
+                        taskRepository = container.taskRepository,
+                        saveTask = SaveTaskUseCase(container.taskRepository),
+                    )
                 }
-            PlaceholderScreen(
-                title = title,
+            val state by viewModel.state.collectAsStateWithLifecycle()
+            // 목록·상세는 변경 알림으로 저장 결과를 반영하므로 결과를 넘기지 않고 돌아가기만 한다.
+            LaunchedEffect(viewModel) { viewModel.saved.collect { navController.popBackStack() } }
+            TaskFormScreen(
+                state = state,
                 onBack = navController::navigateUp,
-                actions = listOf("저장 완료" to { navController.popBackStack() }),
+                onRetry = viewModel::retry,
+                onTitleChange = viewModel::onTitleChange,
+                onDescriptionChange = viewModel::onDescriptionChange,
+                onStatusSelect = viewModel::onStatusSelect,
+                onPrioritySelect = viewModel::onPrioritySelect,
+                onDueDateChange = viewModel::onDueDateChange,
+                onSave = viewModel::save,
+                onSaveErrorShown = viewModel::onSaveErrorShown,
             )
         }
     }
