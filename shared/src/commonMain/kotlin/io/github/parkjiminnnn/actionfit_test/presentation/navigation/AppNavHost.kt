@@ -1,13 +1,22 @@
 package io.github.parkjiminnnn.actionfit_test.presentation.navigation
 
 import actionfit_test.shared.generated.resources.Res
-import actionfit_test.shared.generated.resources.title_login
 import actionfit_test.shared.generated.resources.title_task_create
 import actionfit_test.shared.generated.resources.title_task_detail
 import actionfit_test.shared.generated.resources.title_task_edit
 import actionfit_test.shared.generated.resources.title_task_list
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.parkjiminnnn.actionfit_test.di.AppContainer
+import io.github.parkjiminnnn.actionfit_test.presentation.login.LoginScreen
+import io.github.parkjiminnnn.actionfit_test.presentation.login.LoginViewModel
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
+import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -19,36 +28,53 @@ import org.jetbrains.compose.resources.stringResource
  * 앱 전체 화면 이동.
  *
  * 각 화면은 이동 방법을 모르고 콜백만 받는다. 어디로 이동할지는 이 파일에서만 정한다.
- * 현재는 [PlaceholderScreen]으로 흐름만 연결해 두었고, 화면별 이슈에서 실제 화면으로 교체한다.
+ *
+ * 로그인·로그아웃·토큰 만료에 따른 이동은 로그인 여부([io.github.parkjiminnnn.actionfit_test.domain.repository.AuthRepository.isLoggedIn])를 보고 여기서만 정한다.
+ * 그래서 로그인 화면은 성공 후 어디로 갈지, 다른 화면은 토큰이 만료됐을 때 어떻게 할지 알 필요가 없다.
  */
 @Composable
 fun AppNavHost(
+    container: AppContainer,
     modifier: Modifier = Modifier,
     navController: NavHostController = rememberNavController(),
 ) {
+    LaunchedEffect(navController) {
+        container.authRepository.isLoggedIn.collect { isLoggedIn ->
+            // 화면 그래프가 준비되기 전이면 아직 시작 화면(로그인)에 있는 것이므로 할 일이 없다.
+            val destination = navController.currentDestination ?: return@collect
+            val atLogin = destination.hasRoute<LoginRoute>()
+            when {
+                isLoggedIn && atLogin -> navController.navigateToTaskListClearingLogin()
+                !isLoggedIn && !atLogin -> navController.navigateToLoginClearingAll()
+            }
+        }
+    }
+
     NavHost(
         navController = navController,
         startDestination = LoginRoute,
         modifier = modifier,
     ) {
         composable<LoginRoute> {
-            PlaceholderScreen(
-                title = stringResource(Res.string.title_login),
-                actions =
-                    listOf(
-                        "로그인 성공" to { navController.navigateToTaskListClearingLogin() },
-                    ),
+            val viewModel = viewModel { LoginViewModel(container.authRepository) }
+            val state by viewModel.state.collectAsStateWithLifecycle()
+            LoginScreen(
+                state = state,
+                onEmailChange = viewModel::onEmailChange,
+                onPasswordChange = viewModel::onPasswordChange,
+                onLoginClick = viewModel::login,
             )
         }
 
         composable<TaskListRoute> {
+            val scope = rememberCoroutineScope()
             PlaceholderScreen(
                 title = stringResource(Res.string.title_task_list),
                 actions =
                     listOf(
                         "할 일 t_1 열기" to { navController.navigate(TaskDetailRoute(taskId = "t_1")) },
                         "할 일 추가" to { navController.navigate(TaskFormRoute()) },
-                        "로그아웃" to { navController.navigateToLoginClearingAll() },
+                        "로그아웃" to { scope.launch { container.authRepository.logout() } },
                     ),
             )
         }
