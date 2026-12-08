@@ -2,7 +2,7 @@ package io.github.parkjiminnnn.actionfit_test.domain.usecase
 
 import io.github.parkjiminnnn.actionfit_test.domain.FakeTaskRepository
 import io.github.parkjiminnnn.actionfit_test.domain.error.DomainError
-import io.github.parkjiminnnn.actionfit_test.domain.model.TaskDraft
+import io.github.parkjiminnnn.actionfit_test.domain.model.TaskForm
 import io.github.parkjiminnnn.actionfit_test.domain.model.TaskStatus
 import io.github.parkjiminnnn.actionfit_test.domain.sampleTask
 import io.github.parkjiminnnn.actionfit_test.domain.validation.FieldError
@@ -21,18 +21,18 @@ class TaskUseCaseTest {
     @Test
     fun id가_없으면_정리된_입력으로_생성한다() =
         runTest {
-            saveTask(taskId = null, draft = TaskDraft(title = "  디자인 QA  "))
+            saveTask(taskId = null, form = TaskForm(title = "  디자인 QA  "))
 
-            assertEquals(listOf(TaskDraft(title = "디자인 QA")), repository.created)
+            assertEquals(listOf(TaskForm(title = "디자인 QA")), repository.created)
             assertTrue(repository.updated.isEmpty())
         }
 
     @Test
     fun id가_있으면_수정한다() =
         runTest {
-            saveTask(taskId = "t_1", draft = TaskDraft(title = "기획서 검토"))
+            saveTask(taskId = "t_1", form = TaskForm(title = "기획서 검토"))
 
-            assertEquals(listOf("t_1" to TaskDraft(title = "기획서 검토")), repository.updated)
+            assertEquals(listOf("t_1" to TaskForm(title = "기획서 검토")), repository.updated)
             assertTrue(repository.created.isEmpty())
         }
 
@@ -41,7 +41,7 @@ class TaskUseCaseTest {
         runTest {
             val error =
                 assertFailsWith<DomainError.Validation> {
-                    saveTask(taskId = null, draft = TaskDraft(title = "   "))
+                    saveTask(taskId = null, form = TaskForm(title = "   "))
                 }
 
             assertEquals(mapOf(TaskField.TITLE to FieldError.Required), error.fields)

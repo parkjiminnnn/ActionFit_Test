@@ -25,9 +25,9 @@ class TaskModelTest {
 
     @Test
     fun 정리된_입력은_앞뒤_공백이_없다() {
-        val draft = TaskDraft(title = "  디자인 QA ", description = "\n메인 화면\n")
+        val form = TaskForm(title = "  디자인 QA ", description = "\n메인 화면\n")
 
-        val normalized = draft.normalized()
+        val normalized = form.normalized()
 
         assertEquals("디자인 QA", normalized.title)
         assertEquals("메인 화면", normalized.description)

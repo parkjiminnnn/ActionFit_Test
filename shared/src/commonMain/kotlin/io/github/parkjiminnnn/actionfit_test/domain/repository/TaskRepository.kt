@@ -2,7 +2,7 @@ package io.github.parkjiminnnn.actionfit_test.domain.repository
 
 import io.github.parkjiminnnn.actionfit_test.domain.model.Page
 import io.github.parkjiminnnn.actionfit_test.domain.model.Task
-import io.github.parkjiminnnn.actionfit_test.domain.model.TaskDraft
+import io.github.parkjiminnnn.actionfit_test.domain.model.TaskForm
 import io.github.parkjiminnnn.actionfit_test.domain.model.TaskQuery
 import io.github.parkjiminnnn.actionfit_test.domain.model.TaskStatus
 
@@ -15,12 +15,12 @@ interface TaskRepository {
 
     suspend fun getTask(id: String): Task
 
-    suspend fun createTask(draft: TaskDraft): Task
+    suspend fun createTask(form: TaskForm): Task
 
-    /** 모든 필드를 [draft] 값으로 바꾼다. */
+    /** 모든 필드를 [form] 값으로 바꾼다. */
     suspend fun updateTask(
         id: String,
-        draft: TaskDraft,
+        form: TaskForm,
     ): Task
 
     /** 상태만 바꾼다. 목록의 빠른 상태 변경용. */
