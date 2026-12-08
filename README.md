@@ -3,7 +3,7 @@
 Kotlin Multiplatform + Compose Multiplatform으로 만든 할 일(Task) 관리 앱입니다.
 서버 없이 앱 내장 Mock API로 동작하며, 설정 변경만으로 실서버로 전환할 수 있는 구조를 목표로 합니다.
 
-> 문서는 작업 진행에 따라 계속 채워집니다. 현재는 도메인 계층과 화면 기반(테마, 화면 이동, 공통 컴포넌트)까지 반영되어 있습니다.
+> 문서는 작업 진행에 따라 계속 채워집니다. 현재는 도메인 계층, 화면 기반(테마, 화면 이동, 공통 컴포넌트), 데이터 계층(API 클라이언트, 앱 내장 Mock 서버, Repository)까지 반영되어 있습니다. 화면과 데이터 계층은 아직 연결하지 않았습니다.
 
 ## 목차
 
@@ -25,9 +25,10 @@ Kotlin Multiplatform + Compose Multiplatform으로 만든 할 일(Task) 관리 �
 | 프레임워크 | Kotlin Multiplatform 2.4.21 + Compose Multiplatform 1.13.0 | 화면·상태관리·데이터 계층을 `commonMain` 한 곳에 작성해 Android 외 플랫폼(iOS, 웹 관리자 대시보드)으로 확장할 수 있습니다. Kotlin 하나로 공통 로직부터 Android 네이티브 기능(Kotlin 코드)까지 다룰 수 있습니다. |
 | UI    | Material3 (Compose Multiplatform)                          | 입력칸, 칩, 다이얼로그, 날짜 선택 등 과제 화면에 필요한 컴포넌트를 기본 제공합니다.                                                                                             |
 | 화면 이동 | Navigation Compose 2.10.0 (JetBrains KMP)                  | `@Serializable` 경로로 화면과 인자를 타입 안전하게 전달하고, 뒤로 가기·화면 회전 시 상태 보존·화면별 ViewModel 범위를 기본 지원합니다.                                                     |
-| 직렬화   | kotlinx-serialization 1.13.0                               | 화면 경로 직렬화에 사용하며, 이후 API 요청·응답(JSON) 변환에도 같은 라이브러리를 사용합니다.                                                                                     |
+| 네트워크  | Ktor Client 3.6.2 (core, content-negotiation, OkHttp 엔진, Mock 엔진) | `commonMain`에서 쓸 수 있는 HTTP 클라이언트입니다(Retrofit은 JVM 전용이라 공통 코드에서 쓸 수 없음). 요청을 만드는 코드는 공통으로 두고, 실제 송수신만 엔진에 맡깁니다. Android는 OkHttp 엔진으로 실서버와 통신하고, Mock 모드와 테스트는 Mock 엔진을 넣어 앱 내장 Mock 서버로 보냅니다. |
+| 직렬화   | kotlinx-serialization 1.13.0                               | 화면 경로 직렬화와 API 요청·응답(JSON) 변환에 같은 라이브러리를 사용합니다. Ktor의 content-negotiation과 연결해 요청 본문을 JSON으로 보냅니다.                                          |
 | 날짜    | kotlinx-datetime 0.8.0                                     | 마감일(`LocalDate`)과 날짜 표시 형식을 플랫폼 구분 없이 다룹니다. 시각은 Kotlin 표준 라이브러리 `kotlin.time.Instant`를 사용합니다.                                                 |
-| 테스트   | kotlin-test, kotlinx-coroutines-test 1.11.0                | 공통 코드(`commonTest`)에서 도메인 규칙과 suspend 함수(UseCase)를 테스트합니다.                                                                                    |
+| 테스트   | kotlin-test, kotlinx-coroutines-test 1.11.0                | 공통 코드(`commonTest`)에서 도메인 규칙, UseCase, 데이터 계층을 테스트합니다. 데이터 계층은 실제 `ApiClient`로 Mock 서버에 요청을 보내 HTTP 요청·응답·에러 변환까지 확인합니다.                    |
 
 ---
 
@@ -52,8 +53,10 @@ flowchart LR
 | `presentation` | Compose 화면, ViewModel, 화면 상태(UiState) | `domain`                            |
 | `di`           | 각 계층의 구현체를 연결                         | 전체                                  |
 
-모든 계층은 `shared` 모듈의 `commonMain` 안에서 **패키지**로 분리합니다. `androidApp` 모듈은 Android 진입점(`MainActivity`)만
-가집니다.
+모든 계층은 `shared` 모듈의 `commonMain` 안에서 **패키지**로 분리합니다. `androidApp` 모듈은 Android 진입점만 가집니다.
+
+- `ActionFitApplication`: 의존성 컨테이너(`AppContainer`)를 앱 프로세스당 하나만 만듭니다. 빌드 설정(`BuildConfig.USE_MOCK`)에 따라 Mock 서버와 실서버 중 하나를 고릅니다.
+- `MainActivity`: 화면(`App()`)을 띄웁니다.
 
 ```
 shared/src/commonMain/
@@ -65,7 +68,14 @@ shared/src/commonMain/
       error/        도메인 에러
       repository/   Repository 인터페이스
       usecase/      로직이 있는 동작
-    data/           (구현 예정)
+    data/
+      remote/       HTTP 클라이언트(ApiClient)
+        dto/request/    보내는 본문 (~Request)
+        dto/response/   받는 본문 (~Response)
+        mapper/     DTO ↔ 도메인 변환, 실패 응답 → DomainError
+      session/      로그인 세션 보관
+      repository/   Repository 구현
+      mock/         앱 내장 Mock 서버
     presentation/
       theme/        색상, 테마
       navigation/   화면 경로, 화면 이동
@@ -76,7 +86,7 @@ shared/src/commonMain/
       taskform/     할 일 생성·수정 화면, 화면 상태, 화면 전용 컴포넌트
       format/       날짜 표시 형식, 달력 날짜 변환
       error/        에러 → 화면 문구 변환
-    di/             (구현 예정)
+    di/             의존성 컨테이너(AppContainer)
   composeResources/
     values/strings.xml   화면 문구
     drawable/            아이콘
@@ -334,20 +344,291 @@ interface TaskRepository {
 - 달력(DatePicker)은 날짜를 "UTC 기준 그날 0시"의 밀리초로 주고받으므로, `LocalDate`와의 변환은 항상 UTC로 합니다(`toPickerMillis()` / `toPickerDate()`).
 - 화면 문구는 모두 `composeResources/values/strings.xml`에 둡니다.
 
+### 데이터 계층
+
+#### 요청 흐름
+
+```mermaid
+flowchart LR
+    R["Repository 구현<br/>(AuthRepositoryImpl, TaskRepositoryImpl)"] --> A["ApiClient<br/>(Ktor HttpClient)"]
+    A -->|"실서버 모드"| O["OkHttp 엔진"] --> S["실서버"]
+    A -->|"Mock 모드"| M["Mock 엔진"] --> MS["MockServer<br/>(앱 내장)"]
+```
+
+Repository부터 `ApiClient`까지는 Mock 모드와 실서버 모드가 같은 코드를 지납니다. 다른 것은 요청을 실제로 보내는 엔진과 Base URL뿐입니다.
+
+#### 구성 요소
+
+| 구성 요소                                         | 역할                                                                                                   |
+|-----------------------------------------------|------------------------------------------------------------------------------------------------------|
+| `ApiClient`                                   | 모든 요청에 Base URL과 `Authorization: Bearer <토큰>`을 붙이고, 공통 응답(`{ success, data, error }`)에서 `data`만 꺼냄. 실패는 모두 `DomainError`로 바꿔 던짐 |
+| `dto/request`, `dto/response`                 | API의 JSON 형식 그대로의 클래스. 상태·우선순위·날짜는 문자열로 받음                                                         |
+| `mapper/DtoMapper`, `mapper/ApiValues`        | DTO ↔ 도메인 모델 변환. 도메인 enum과 API 문자열(`todo`, `high` 등)의 대응표를 앱과 Mock 서버가 함께 사용                     |
+| `mapper/ErrorMapper`                          | 실패 응답 → `DomainError` 변환                                                                              |
+| `SessionStorage` / `InMemorySessionStorage`   | 로그인 세션(토큰, 만료 시각, 사용자) 보관. 현재는 메모리에만 보관해 앱을 종료하면 사라짐                                              |
+| `AuthRepositoryImpl`, `TaskRepositoryImpl`    | 도메인의 Repository 인터페이스 구현. 요청을 만들어 `ApiClient`로 보내고, 응답을 도메인 모델로 바꿔 돌려줌                           |
+| `MockServer`                                  | 앱 내장 Mock 서버. Mock 엔진으로 받은 요청을 경로별로 나눠 처리하고, API 명세 형식의 JSON과 상태 코드로 응답함                       |
+| `MockAuthApi`, `MockTaskApi`, `MockSeedData` | Mock 서버의 인증 API, 할 일 API, 초기 데이터(부록 B 기반)                                                         |
+| `AppContainer`                                | 위 객체들을 만들어 연결함. `mock()`은 Mock 서버, `real(baseUrl)`은 실서버와 통신하는 컨테이너를 만듦                              |
+
+#### 실패 처리
+
+`ApiClient`는 요청과 응답 변환 중에 난 예외를 아래처럼 `DomainError`로 바꿉니다. 호출하는 쪽은 `DomainError`만 처리하면 됩니다.
+
+| 발생한 예외                                         | 상황                                       | 바꾼 결과                                     |
+|------------------------------------------------|------------------------------------------|-------------------------------------------|
+| 2xx가 아닌 응답                                     | 서버가 실패로 응답                               | 응답의 `error.code`로 판단. `fields` 형식이 명세와 달라도 `code`는 읽음. 본문이 JSON이 아니어서 코드를 알 수 없으면 HTTP 상태 코드로 판단(401·403·404, 나머지는 `Server`) |
+| `IOException`                                  | 연결 실패, 시간 초과                             | `Network`                                 |
+| `IllegalArgumentException`                     | 성공 응답인데 본문 형식이 명세와 다름, 또는 앱이 모르는 값(상태 `archived` 등) | `Server`                                  |
+| 코루틴 취소(`CancellationException`), `DomainError` | 화면을 떠나 요청이 취소됨 등                          | 바꾸지 않고 그대로 다시 던짐                          |
+
+응답을 도메인 모델로 바꾸는 작업도 이 처리 범위 안에서 합니다. 서버가 앱이 모르는 값을 보내도 앱이 종료되지 않고 에러 화면을 보여줄 수 있습니다.
+
+#### Mock 서버
+
+- 데이터는 메모리에만 있습니다. 앱 프로세스가 끝나면 초기 데이터로 돌아갑니다.
+- 요청은 한 번에 하나씩 처리해(`Mutex`) 동시에 요청이 와도 데이터가 꼬이지 않습니다.
+- 토큰은 로그인할 때 발급하고 1시간 뒤 만료됩니다. 만료된 토큰으로 요청하면 `401 UNAUTHORIZED`로 응답합니다.
+- 생성·수정 요청은 앱과 같은 도메인 검증기(`TaskValidator`)로 다시 검사합니다.
+- 응답 규칙은 [3. API 명세](#3-api-명세)를 따릅니다.
+
 ---
 
 ## 3. API 명세
 
-> 데이터 계층(API 클라이언트, 앱 내장 Mock 서버) 구현 시 작성합니다.
+과제 부록 A의 명세를 기준으로 하고, 명세에 없던 규칙을 정하거나 바꾼 부분은 [부록 A에서 바꾸거나 새로 정한 부분](#부록-a에서-바꾸거나-새로-정한-부분)에 이유와 함께 정리했습니다. 앱 내장 Mock 서버는 이 명세대로 동작하며, 실서버도 이 명세를 따른다고 가정합니다.
+
+### 기본 정보
+
+| 항목           | 내용                                                                 |
+|--------------|--------------------------------------------------------------------|
+| Base URL     | `{BASE_URL}/api/v1/`. Mock 모드는 `https://mock.actionfit.test/api/v1/` (실제 네트워크로 나가지 않음) |
+| 인증           | `Authorization: Bearer {accessToken}`. 로그인 외 모든 API에 필요            |
+| 본문 형식        | JSON (`Content-Type: application/json`)                             |
+| 날짜·시각        | 마감일은 `2026-12-10`(날짜만), 생성·수정 시각은 ISO 8601 UTC(`2026-12-01T09:00:00Z`) |
+
+**공통 응답 형식**
+
+```json
+// 성공
+{ "success": true, "data": { ... } }
+
+// 실패
+{ "success": false, "error": { "code": "UNAUTHORIZED", "message": "토큰이 만료되었습니다." } }
+```
+
+### 데이터 모델
+
+**User**
+
+| 필드      | 타입       | 설명                |
+|---------|----------|-------------------|
+| `id`    | `string` | 유저 ID (`u_1`)     |
+| `email` | `string` | 이메일               |
+| `name`  | `string` | 이름                |
+| `role`  | `string` | `user` / `admin`  |
+
+**Task**
+
+| 필드            | 타입               | 설명                                   |
+|---------------|------------------|--------------------------------------|
+| `id`          | `string`         | 할 일 ID (`t_1`)                       |
+| `userId`      | `string`         | 소유 유저 ID                             |
+| `title`       | `string`         | 제목. 1~50자                            |
+| `description` | `string`         | 상세 내용. 최대 500자. 없으면 빈 문자열(앱은 `null`도 빈 문자열로 받음) |
+| `status`      | `string`         | `todo` / `doing` / `done`            |
+| `priority`    | `string`         | `low` / `medium` / `high`            |
+| `dueDate`     | `string \| null` | 마감일. 없으면 `null`                      |
+| `createdAt`   | `string`         | 생성 시각                                |
+| `updatedAt`   | `string`         | 수정 시각                                |
+
+**Page** (목록 응답의 `data`)
+
+| 필드        | 타입        | 설명          |
+|-----------|-----------|-------------|
+| `items`   | `Task[]`  | 현재 페이지 항목   |
+| `page`    | `number`  | 현재 페이지 번호   |
+| `limit`   | `number`  | 실제 적용한 페이지 크기 |
+| `total`   | `number`  | 조건에 맞는 전체 개수 |
+| `hasNext` | `boolean` | 다음 페이지 존재 여부 |
+
+### 엔드포인트
+
+| 메서드      | 경로             | 설명                | 성공                | 주요 실패                                            |
+|----------|----------------|-------------------|-------------------|--------------------------------------------------|
+| `POST`   | `/auth/login`  | 로그인               | `200` 토큰과 유저 정보    | `401 INVALID_CREDENTIALS`, `400 VALIDATION_ERROR` |
+| `GET`    | `/auth/me`     | 현재 로그인한 유저        | `200` User        | `401 UNAUTHORIZED`                               |
+| `GET`    | `/tasks`       | 본인 할 일 목록         | `200` Page        | `400 VALIDATION_ERROR`, `401 UNAUTHORIZED`       |
+| `GET`    | `/tasks/:id`   | 할 일 단건 조회         | `200` Task        | `404 NOT_FOUND`, `401 UNAUTHORIZED`              |
+| `POST`   | `/tasks`       | 할 일 생성            | `201` 생성된 Task    | `400 VALIDATION_ERROR`, `401 UNAUTHORIZED`       |
+| `PATCH`  | `/tasks/:id`   | 할 일 수정 (보낸 필드만 변경) | `200` 수정된 Task    | `400 VALIDATION_ERROR`, `404 NOT_FOUND`, `401 UNAUTHORIZED` |
+| `DELETE` | `/tasks/:id`   | 할 일 삭제            | `204` 본문 없음       | `404 NOT_FOUND`, `401 UNAUTHORIZED`              |
+
+- 할 일 API는 모두 **본인 할 일만** 다룹니다. 다른 사람의 할 일은 없는 할 일과 같이 `404 NOT_FOUND`로 응답합니다.
+- 관리자 API(부록 A-3: `/admin/users`, `/admin/tasks`, `/admin/stats`)는 Advanced B 범위라 현재 구현하지 않았습니다.
+
+#### `POST /auth/login`
+
+```json
+// Request
+{ "email": "user1@actionfit.test", "password": "password1" }
+
+// Response 200
+{
+  "success": true,
+  "data": {
+    "accessToken": "mock-token-u_1-1",
+    "expiresIn": 3600,
+    "user": { "id": "u_1", "email": "user1@actionfit.test", "name": "김철수", "role": "user" }
+  }
+}
+```
+
+- `expiresIn`은 토큰이 유효한 시간(초)입니다. 앱은 응답을 받은 시각에 더해 만료 시각으로 보관합니다.
+- 로그아웃 API는 없습니다. 앱이 보관한 토큰을 지우는 것으로 로그아웃합니다.
+
+#### `GET /tasks`
+
+| Query    | 타입       | 기본값         | 설명                                           |
+|----------|----------|-------------|----------------------------------------------|
+| `status` | `string` | (없음 = 전체)   | `todo` / `doing` / `done`                    |
+| `sort`   | `string` | `createdAt` | `dueDate` / `priority` / `createdAt`         |
+| `order`  | `string` | `desc`      | `asc` / `desc`                               |
+| `page`   | `number` | `1`         | 1 이상                                         |
+| `limit`  | `number` | `20`        | 1 이상. 50을 넘으면 50으로 맞춤                         |
+
+- 정렬 기준 값이 같으면 최신 생성순(`createdAt` 내림차순), 그것도 같으면 `id` 순으로 정렬합니다.
+- `sort=dueDate`일 때 마감일이 없는 할 일은 정렬 방향과 관계없이 맨 뒤에 둡니다.
+- 모르는 값(`status=archived`)이나 범위를 벗어난 값(`page=0`)은 `400 VALIDATION_ERROR`로 응답합니다.
+
+#### `POST /tasks`
+
+```json
+// Request
+{ "title": "디자인 QA", "description": "메인 화면 디자인 QA", "status": "todo", "priority": "medium", "dueDate": "2026-12-12" }
+```
+
+- 다섯 필드를 모두 보냅니다. 마감일이 없으면 `"dueDate": null`입니다.
+- 제목과 내용은 앞뒤 공백을 지운 뒤 검증하고 저장합니다.
+- 응답은 `201`과 서버가 `id`, `userId`, `createdAt`, `updatedAt`을 채운 Task입니다.
+
+#### `PATCH /tasks/:id`
+
+보낸 필드만 바꿉니다. 검증 규칙은 생성과 같습니다.
+
+| 보낸 값                | 의미       |
+|---------------------|----------|
+| `"dueDate": "2026-12-20"` | 마감일 변경   |
+| `"dueDate": null`   | 마감일 삭제   |
+| `dueDate`를 보내지 않음   | 마감일 유지   |
+
+앱은 수정 화면에서 저장할 때 다섯 필드를 모두 보내고, 목록에서 상태만 바꿀 때는 `{ "status": "done" }`만 보냅니다.
+
+#### `DELETE /tasks/:id`
+
+성공하면 `204 No Content`로 본문 없이 응답합니다. 이미 삭제했거나 없는 할 일이면 `404 NOT_FOUND`입니다.
+
+### 에러 코드
+
+| HTTP | `code`                | 설명                                 | 앱의 `DomainError`    |
+|------|-----------------------|------------------------------------|---------------------|
+| 400  | `VALIDATION_ERROR`    | 입력값 검증 실패, 요청 형식 오류, 잘못된 조회 조건     | `Validation(fields)` |
+| 401  | `INVALID_CREDENTIALS` | 로그인 정보 불일치                         | `InvalidCredentials` |
+| 401  | `UNAUTHORIZED`        | 토큰 없음 / 알 수 없는 토큰 / 만료              | `Unauthorized`      |
+| 403  | `FORBIDDEN`           | 권한 없음                              | `Forbidden`         |
+| 404  | `NOT_FOUND`           | 할 일이 없거나 본인 것이 아님, 없는 API 경로        | `NotFound`          |
+| 500  | `INTERNAL_ERROR`      | 서버 오류                              | `Server(code)`      |
+
+앱이 모르는 `code`는 `Server(code)`로 처리합니다.
+
+### 검증 실패 응답 (과제 명세에서 확장)
+
+과제 명세는 검증 실패 시 `error.fields`에 **필드별 메시지**를 담는다고만 정합니다. 이 앱은 필드마다 메시지 대신 객체(`FieldErrorResponse`)를 담도록 확장했습니다.
+
+```json
+{
+  "success": false,
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "입력값을 확인하세요",
+    "fields": {
+      "title": { "code": "REQUIRED", "message": "제목을 입력하세요" },
+      "description": { "code": "TOO_LONG", "message": "설명은 500자 이하로 입력하세요", "max": 500 }
+    }
+  }
+}
+```
+
+| 프로퍼티      | 타입        | 용도                                                                                     |
+|-----------|-----------|----------------------------------------------------------------------------------------|
+| `code`    | `String`  | 실패 이유. `REQUIRED`(비어 있음), `TOO_LONG`(글자 수 초과). 앱은 이 값으로 화면 검증과 같은 `FieldError`를 만들어 같은 문구를 보여줌 |
+| `message` | `String`  | 사람이 읽는 설명. 명세의 "필드별 메시지"에 해당하며, 앱 화면에는 쓰지 않음(로그·디버깅용)                                    |
+| `max`     | `Int?`    | `TOO_LONG`일 때만 있음. 최대 글자 수로, "50자 이하로 입력하세요"처럼 문구에 숫자를 채울 때 사용                             |
+
+- `fields`의 키는 필드 이름(`title`, `description`)입니다.
+- 앱이 모르는 필드나 `code`는 건너뛰고 나머지만 표시합니다.
+- 과제 부록 A처럼 `fields`의 값이 문자열이면 칸별 에러는 표시하지 않고, 일반 검증 실패(`DomainError.Validation`, "입력값을 확인하세요")로 처리합니다. 서버 문구는 화면에 쓰지 않습니다.
+- 앱은 저장 전에 같은 규칙으로 먼저 검증하므로, 이 응답은 서버와 앱의 규칙이 어긋났을 때(예: 서버만 글자 수 한도를 바꾼 경우)에만 옵니다.
+
+### 부록 A에서 바꾸거나 새로 정한 부분
+
+| 항목                          | 부록 A                       | 이 앱의 명세                                         | 이유                                                                                  |
+|-----------------------------|----------------------------|-------------------------------------------------|-------------------------------------------------------------------------------------|
+| 검증 실패의 `error.fields`       | 필드별 메시지                    | 필드별 객체(`code`, `message`, `max`)               | 앱이 화면 검증과 같은 문구를 보여주기 위함. [검증 실패 응답](#검증-실패-응답-과제-명세에서-확장) 참고               |
+| 정렬 기준 값이 같을 때 순서           | 정하지 않음                     | 최신 생성순, 그다음 `id` 순                              | 순서가 정해지지 않으면 페이지를 넘길 때 같은 할 일이 두 번 나오거나 빠질 수 있음                                |
+| 마감일순 정렬에서 마감일 없는 할 일       | 정하지 않음                     | 정렬 방향과 관계없이 맨 뒤                                 | 마감일이 없는 할 일은 급하지 않은 일이므로, 오름차순(급한 순)에서도 내림차순에서도 마감일 있는 할 일보다 뒤에 보이는 것이 자연스러움 |
+| `limit`이 50을 넘을 때           | 최대 50                      | 에러 대신 50으로 맞추고, 실제 적용한 값을 응답 `limit`에 담음       | 큰 값을 요청한 앱이 실패하지 않고 받을 수 있는 만큼 받게 함                                              |
+| 잘못된 조회 조건, 요청 본문 형식 오류      | 정하지 않음                     | `400 VALIDATION_ERROR` (`fields` 없음)            | 요청이 잘못된 경우를 모두 하나의 코드로 알림. 필드 단위 문제가 아니므로 `fields`는 비움                         |
+| `PATCH`의 `dueDate: null`     | "변경할 필드만 전송"               | `null`은 마감일 삭제, 필드를 보내지 않으면 유지                   | "변경 안 함"과 "마감일 삭제"를 구분하기 위함                                                         |
+| 제목·내용의 앞뒤 공백               | 정하지 않음                     | 지운 뒤 검증하고 저장                                    | 공백만 있는 제목을 막고, 앱 검증과 결과를 같게 함                                                     |
+| 없는 API 경로                   | 정하지 않음                     | `404 NOT_FOUND`                                 | 실패 응답 형식을 모든 경우에 맞춤                                                                |
 
 ---
 
 ## 4. 빌드 및 실행 방법
 
-- Android 앱 (Debug): `./gradlew :androidApp:assembleDebug`
-- 테스트: `./gradlew :shared:testAndroidHostTest`
+### 빌드
 
-> Release 빌드, Mock 구성, 실서버 전환 방법은 해당 작업 시 추가합니다.
+| 작업                 | 명령                                        |
+|--------------------|-------------------------------------------|
+| Android 앱 (Debug)  | `./gradlew :androidApp:assembleDebug`     |
+| 연결된 기기·에뮬레이터에 설치   | `./gradlew :androidApp:installDebug`      |
+| 테스트 (PC의 JVM)      | `./gradlew :shared:testAndroidHostTest`   |
+| 테스트 (기기·에뮬레이터)     | `./gradlew :shared:connectedAndroidDeviceTest` |
+
+> Release 빌드 방법은 해당 작업 시 추가합니다.
+
+### Mock 모드 (기본)
+
+옵션 없이 빌드하면 앱 내장 Mock 서버로 동작합니다. 서버나 네트워크가 필요 없습니다.
+
+| 계정                     | 비밀번호        | 이름  | 권한    | 초기 할 일 |
+|------------------------|-------------|-----|-------|--------|
+| `user1@actionfit.test` | `password1` | 김철수 | user  | 31개    |
+| `user2@actionfit.test` | `password2` | 이영희 | user  | 6개     |
+| `admin@actionfit.test` | `admin1234` | 관리자 | admin | 없음     |
+
+- 계정과 할 일 5개는 과제 부록 B의 더미 데이터이고, 페이지네이션을 확인할 수 있도록 할 일을 추가로 넣었습니다(`MockSeedData`).
+- 데이터는 메모리에만 있어서, 앱을 완전히 종료하면 초기 데이터로 돌아갑니다. 화면 회전으로는 사라지지 않습니다.
+
+### 실서버로 전환
+
+빌드할 때 Gradle 프로퍼티 두 개를 넘깁니다. 코드는 바꾸지 않습니다.
+
+```bash
+./gradlew :androidApp:assembleDebug -PuseMock=false -PbaseUrl=https://api.example.com/api/v1/
+```
+
+| 프로퍼티      | 기본값    | 설명                                                   |
+|-----------|--------|------------------------------------------------------|
+| `useMock` | `true` | `false`면 실서버와 통신                                     |
+| `baseUrl` | 없음     | 실서버 주소. `/api/v1/`까지 포함하고 `/`로 끝나야 함. `useMock=false`면 필수 |
+
+- `useMock=false`인데 `baseUrl`이 없으면 빌드가 실패합니다. 주소 없이 만든 앱이 배포되는 것을 막기 위함입니다.
+- 명령마다 넘기지 않으려면 `gradle.properties`에 `useMock=false`, `baseUrl=...`을 적어도 됩니다.
+- 두 값은 빌드할 때 `BuildConfig.USE_MOCK`, `BuildConfig.BASE_URL`로 들어가고, `ActionFitApplication`이 이 값으로 `AppContainer.mock()` 또는 `AppContainer.real(baseUrl)`을 만듭니다.
+- 실서버는 `https` 주소여야 합니다. Android는 기본 설정에서 암호화하지 않은 `http` 통신을 막습니다.
+- 실서버는 [3. API 명세](#3-api-명세)를 따라야 합니다. 특히 검증 실패 응답의 `fields` 형식이 부록 A와 다릅니다. 부록 A 형식으로 오면 칸별 에러 없이 일반 검증 실패로만 표시됩니다.
 
 ---
 
@@ -361,7 +642,7 @@ interface TaskRepository {
 - [ ] 상세 화면 (전체 정보, 수정·삭제 진입)
 - [ ] 삭제 확인 다이얼로그
 - [ ] 목록에서 빠른 상태 변경
-- [ ] API 명세 기반 연동 계층 + 앱 내장 Mock
+- [x] API 명세 기반 연동 계층 + 앱 내장 Mock
 - [ ] 화면 / 상태관리 / 데이터 계층 분리
 - [ ] Release APK
 
@@ -378,7 +659,7 @@ interface TaskRepository {
 | 판단                                       | 이유                                                                                                                           |
 |------------------------------------------|------------------------------------------------------------------------------------------------------------------------------|
 | 단일 모듈 + 패키지로 계층 분리                       | 과제 기간(3일) 안에서 KMP 모듈별 Gradle 설정 비용을 줄이기 위함. 계층 경계를 지켜 두면 나중에 멀티모듈로 나누는 작업은 파일 이동 수준으로 끝남                                     |
-| 실패를 예외(`DomainError`)로 전달                | 호출부 코드가 가장 단순함. 결과 타입(`Result`/`Outcome`)은 모든 호출부에서 분기가 필요함. `runCatching`은 코루틴 취소(`CancellationException`)까지 잡아버리므로 사용하지 않음 |
+| 실패를 예외(`DomainError`)로 전달                | 호출부 코드가 가장 단순함. 결과 타입(`Result`/`Outcome`)은 모든 호출부에서 분기가 필요함. `runCatching`은 코루틴 취소(`CancellationException`)까지 잡으므로, 결과를 `Result`로 돌려주는 데는 쓰지 않음. 데이터 계층에서 예외를 `DomainError`로 바꿀 때만 쓰고, 취소는 바꾸지 않고 그대로 다시 던짐 |
 | `DomainError` 하위 타입을 `class`로 정의         | 예외는 생성 위치(스택 트레이스)를 기록함. `object`로 재사용하면 첫 생성 위치만 남아 디버깅이 어려워짐                                                               |
 | UseCase는 로직이 있는 곳에만                      | Repository 호출만 전달하는 클래스를 CRUD마다 만들면 보일러플레이트만 늘어남. 검증·상태 순환처럼 규칙이 있는 동작만 UseCase로 분리                                          |
 | 수정은 전체 필드 전송, 상태 변경은 `status`만 전송        | PATCH에서 `dueDate: null`이 "변경 안 함"인지 "마감일 삭제"인지 구분할 수 없는 문제를 피하기 위함. 수정 화면은 모든 필드를 편집하므로 전체 전송이 자연스러움                         |
@@ -407,6 +688,20 @@ interface TaskRepository {
 | 저장 버튼은 상단 바에 두고 항상 누를 수 있게 함                   | 키보드가 올라와도 가려지지 않음. 입력이 틀렸을 때 버튼을 막으면 이유를 알 수 없으므로, 누르면 해당 칸 아래에 에러를 보여줌 |
 | 저장 실패 문구(`saveError`)는 `Editing` 안에 두고 스낵바로 표시 | 저장 실패는 입력 중에만 생기므로 다른 상태에는 둘 수 없게 함. 일회성 이벤트로 보내면 화면 회전 중에 사라질 수 있어 상태로 보관하고, 스낵바가 사라진 뒤 `onSaveErrorShown`으로 지움 |
 | 달력 날짜 변환은 UTC로 함                                | 달력은 날짜를 UTC 0시 밀리초로 주고받음. 기기 시간대(한국 UTC+9)로 변환하면 날짜가 하루 어긋날 수 있음. 변환 함수에 테스트를 둠 |
+| 검증 실패 응답의 필드 에러를 메시지 대신 객체(`FieldErrorResponse`)로 받음 | 서버 메시지 문자열만 받으면 앱은 그 문구를 그대로 띄울 수밖에 없어, 화면 검증 문구와 달라지고 다국어도 지원할 수 없음. 실패 이유(`code`)와 최대 글자 수(`max`)를 받으면 화면 검증과 같은 `FieldError`로 바꿔 앱의 문구(`strings.xml`)로 보여줄 수 있음. 명세와 형식이 다르므로 실서버도 이 형식을 따라야 함. 부록 A 형식(문자열)이 와도 에러 코드는 읽어 일반 검증 실패로 처리하므로, 서버 오류로 잘못 보이지는 않음 |
+| Mock 서버를 HTTP 단계(Ktor Mock 엔진)에 둠 | Repository를 가짜 구현으로 바꾸는 방법도 있지만, 그러면 Mock 모드에서는 `ApiClient`, JSON 변환, 에러 변환을 전혀 거치지 않아 실서버로 바꿨을 때 처음 실행되는 코드가 생김. Mock 엔진을 쓰면 URL, 헤더, JSON, 상태 코드를 실서버와 똑같이 주고받으므로, 두 모드의 차이가 엔진과 Base URL로 줄어듦 |
+| 실서버 엔진은 Ktor의 자동 선택에 맡김 | `ApiClient`는 엔진을 선택 인자로 받고, 넣지 않으면 Ktor가 의존성에 있는 엔진(Android는 OkHttp)을 고름. 엔진은 Mock 모드와 테스트에서 Mock 엔진을 넣기 위해서만 받음. 플랫폼별 코드(`expect`/`actual`)가 필요 없고, iOS를 추가할 때도 엔진 의존성만 넣으면 됨. 엔진 의존성이 둘 이상이 되면 어느 것이 선택될지 보장되지 않으므로, OkHttp가 선택되는지 PC 테스트와 기기 테스트로 확인함 |
+| 응답을 도메인 모델로 바꾸는 작업도 `DomainError` 변환 범위 안에서 함 | 서버가 앱이 모르는 값(새 상태 값, 잘못된 날짜 형식)을 보내면 변환 중에 예외가 남. 변환을 요청과 같은 범위에서 처리해 `DomainError.Server`로 바꾸므로, 앱이 종료되지 않고 에러 화면을 보여줄 수 있음 |
+| 실패 응답은 `error.code`로 먼저 판단하고, 알 수 없으면 HTTP 상태 코드로 판단 | 같은 401이라도 `INVALID_CREDENTIALS`(로그인 화면에 메시지)와 `UNAUTHORIZED`(로그인 화면으로 이동)는 처리가 다르므로 코드가 우선. 서버 앞단(게이트웨이)이 JSON이 아닌 에러 페이지를 주는 경우에도 상태 코드로 최소한의 구분을 함 |
+| 응답의 모르는 필드는 무시 | 서버가 응답에 필드를 추가해도 앱이 깨지지 않게 하기 위함(`ignoreUnknownKeys`) |
+| DTO와 도메인 모델을 분리 | API 형식(문자열 상태 값, 문자열 날짜)과 앱 내부 모델(enum, `LocalDate`)을 나눠, API 형식이 바뀌어도 변환 코드만 고치면 되게 함. 받는 것은 `~Response`, 보내는 것은 `~Request`로 이름을 지어 방향을 구분 |
+| Service·DataSource 계층을 따로 두지 않음 | 데이터를 가져오는 곳이 API 하나뿐이라, Repository가 하는 일은 요청을 만들고 응답을 변환하는 것뿐임. 로컬 저장소처럼 두 번째 출처가 생겨 Repository가 둘 중 하나를 골라야 할 때 나눔 |
+| 세션 저장소를 인터페이스(`SessionStorage`)로 둠 | 과제 Required는 메모리 저장을 허용하므로 지금은 메모리 구현만 있음. 암호화 저장소로 바꿀 때 구현만 교체하면 되고 사용하는 쪽은 그대로 둠 |
+| 의존성 주입은 라이브러리 없이 직접 구성(`AppContainer`) | 만들 객체가 적고(세션 저장소, API 클라이언트, Repository 2개), Hilt는 KMP 공통 코드에서 쓸 수 없음. 라이브러리 설정 없이 생성자로 넘기는 것만으로 충분함 |
+| `AppContainer`는 `Application`에서 하나만 만듦 | `Activity`에서 만들면 화면 회전 때마다 새로 만들어져 로그인 세션과 Mock 서버 데이터가 사라짐. 에뮬레이터에서 로그인·할 일 생성 후 회전해도 유지되는 것을 확인함 |
+| Mock·실서버 전환은 Gradle 프로퍼티로 함 | 코드를 고치지 않고 빌드 명령만으로 전환할 수 있음. 과제 APK는 서버 없이 동작해야 하므로 기본값은 Mock. 실서버를 고르고 주소를 빠뜨리면 빌드를 실패시켜 잘못된 앱이 만들어지지 않게 함 |
+| `MockServer`는 `object`가 아닌 `class` | 테스트마다 새 인스턴스를 만들어 다른 테스트가 바꾼 데이터에 영향받지 않게 하기 위함. 앱에서는 `AppContainer`가 하나만 만듦 |
+| 로그아웃은 앱이 보관한 토큰만 지움 | 명세에 로그아웃 API가 없음. Mock 서버의 토큰은 1시간 뒤 만료됨 |
 
 ---
 

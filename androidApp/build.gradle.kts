@@ -47,6 +47,13 @@ android {
                 .toInt()
         versionCode = 1
         versionName = "1.0"
+
+        // 서버 선택. 기본은 앱 내장 Mock 서버이고, 실서버는 -PuseMock=false -PbaseUrl=<주소/> 로 빌드한다.
+        val useMock = providers.gradleProperty("useMock").orNull?.toBoolean() ?: true
+        val baseUrl = providers.gradleProperty("baseUrl").orNull
+        check(useMock || baseUrl != null) { "useMock=false이면 -PbaseUrl=<서버 주소/> 를 함께 지정해야 합니다." }
+        buildConfigField("boolean", "USE_MOCK", useMock.toString())
+        buildConfigField("String", "BASE_URL", "\"${baseUrl.orEmpty()}\"")
     }
     packaging {
         resources {
@@ -68,5 +75,6 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
