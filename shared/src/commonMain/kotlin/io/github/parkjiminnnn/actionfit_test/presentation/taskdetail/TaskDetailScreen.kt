@@ -11,7 +11,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -22,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import io.github.parkjiminnnn.actionfit_test.presentation.component.ErrorContent
 import io.github.parkjiminnnn.actionfit_test.presentation.component.LoadingContent
 import io.github.parkjiminnnn.actionfit_test.presentation.theme.AppTheme
+import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -36,7 +42,19 @@ fun TaskDetailScreen(
     onRetry: () -> Unit,
     onEditClick: () -> Unit,
     onDeleteConfirm: () -> Unit,
+    onDeleteErrorShown: () -> Unit,
 ) {
+    val snackbarHostState = remember { SnackbarHostState() }
+    val currentOnDeleteErrorShown by rememberUpdatedState(onDeleteErrorShown)
+    val deleteError = (state as? TaskDetailUiState.Loaded)?.deleteError
+
+    // 스낵바가 사라진 뒤에 지운다. 표시 중에 화면이 회전하면 값이 남아 있으므로 다시 보여준다.
+    LaunchedEffect(deleteError) {
+        if (deleteError == null) return@LaunchedEffect
+        snackbarHostState.showSnackbar(getString(deleteError))
+        currentOnDeleteErrorShown()
+    }
+
     // 화면 회전 등으로 화면이 다시 만들어져도 다이얼로그가 닫히지 않도록 저장한다.
     var showDeleteDialog by rememberSaveable { mutableStateOf(false) }
     val loaded = state as? TaskDetailUiState.Loaded
@@ -51,6 +69,7 @@ fun TaskDetailScreen(
                 onDeleteClick = { showDeleteDialog = true },
             )
         },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { padding ->
         val contentModifier = Modifier.fillMaxSize().padding(padding)
         when (state) {
@@ -115,6 +134,7 @@ private fun TaskDetailScreenPreviewOf(state: TaskDetailUiState) {
             onRetry = {},
             onEditClick = {},
             onDeleteConfirm = {},
+            onDeleteErrorShown = {},
         )
     }
 }

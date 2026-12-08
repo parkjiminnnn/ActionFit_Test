@@ -2,7 +2,6 @@ package io.github.parkjiminnnn.actionfit_test.presentation.navigation
 
 import actionfit_test.shared.generated.resources.Res
 import actionfit_test.shared.generated.resources.title_task_create
-import actionfit_test.shared.generated.resources.title_task_detail
 import actionfit_test.shared.generated.resources.title_task_edit
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -12,6 +11,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.parkjiminnnn.actionfit_test.di.AppContainer
 import io.github.parkjiminnnn.actionfit_test.presentation.login.LoginScreen
 import io.github.parkjiminnnn.actionfit_test.presentation.login.LoginViewModel
+import io.github.parkjiminnnn.actionfit_test.presentation.taskdetail.TaskDetailScreen
+import io.github.parkjiminnnn.actionfit_test.presentation.taskdetail.TaskDetailViewModel
 import io.github.parkjiminnnn.actionfit_test.presentation.tasklist.TaskListScreen
 import io.github.parkjiminnnn.actionfit_test.presentation.tasklist.TaskListViewModel
 import io.github.parkjiminnnn.actionfit_test.domain.usecase.ToggleTaskStatusUseCase
@@ -94,14 +95,16 @@ fun AppNavHost(
 
         composable<TaskDetailRoute> { entry ->
             val route = entry.toRoute<TaskDetailRoute>()
-            PlaceholderScreen(
-                title = stringResource(Res.string.title_task_detail) + " (${route.taskId})",
+            val viewModel = viewModel { TaskDetailViewModel(taskId = route.taskId, taskRepository = container.taskRepository) }
+            val state by viewModel.state.collectAsStateWithLifecycle()
+            LaunchedEffect(viewModel) { viewModel.deleted.collect { navController.popBackStack() } }
+            TaskDetailScreen(
+                state = state,
                 onBack = navController::navigateUp,
-                actions =
-                    listOf(
-                        "수정" to { navController.navigate(TaskFormRoute(taskId = route.taskId)) },
-                        "삭제 완료" to { navController.popBackStack() },
-                    ),
+                onRetry = viewModel::retry,
+                onEditClick = { navController.navigate(TaskFormRoute(taskId = route.taskId)) },
+                onDeleteConfirm = viewModel::delete,
+                onDeleteErrorShown = viewModel::onDeleteErrorShown,
             )
         }
 
