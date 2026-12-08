@@ -1,8 +1,8 @@
 package io.github.parkjiminnnn.actionfit_test.data.mock
 
-import io.github.parkjiminnnn.actionfit_test.data.remote.dto.request.LoginRequest
 import io.github.parkjiminnnn.actionfit_test.data.remote.dto.response.ApiResponse
 import io.github.parkjiminnnn.actionfit_test.data.remote.dto.response.ErrorResponse
+import io.github.parkjiminnnn.actionfit_test.data.remote.dto.response.FieldErrorResponse
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
@@ -40,45 +40,126 @@ class MockServer(
     private val mutex = Mutex()
 
     private val auth = MockAuthApi(clock)
+    private val tasks = MockTaskApi(clock)
 
     /** [io.github.parkjiminnnn.actionfit_test.data.remote.ApiClient]에 넣을 엔진. */
     val engine: HttpClientEngine = MockEngine { request -> handle(request) }
 
     private suspend fun MockRequestHandleScope.handle(request: HttpRequestData): HttpResponseData {
-        val (status, body) =
-            try {
-                mutex.withLock { route(request) }
-            } catch (e: MockApiException) {
-                e.status to error(e.code, e.message)
-            } catch (e: SerializationException) {
-                HttpStatusCode.BadRequest to error(ErrorResponse.VALIDATION_ERROR, "요청 형식이 올바르지 않습니다.")
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                // 실서버처럼, 처리 중 예상하지 못한 오류는 500으로 응답한다.
-                HttpStatusCode.InternalServerError to error(ErrorResponse.INTERNAL_ERROR, "서버 오류가 발생했습니다.")
-            }
-        return respond(body, status, headersOf(HttpHeaders.ContentType, "application/json"))
+        val response =
+            runCatching { mutex.withLock { route(request) } }
+                .getOrElse { it.toErrorResponse() }
+        return respond(
+            content = response.body,
+            status = response.status,
+            headers = headersOf(HttpHeaders.ContentType, "application/json"),
+        )
     }
 
-    /** 경로와 메서드로 API를 찾아 실행하고, 상태 코드와 응답 본문을 돌려준다. */
-    private suspend fun route(request: HttpRequestData): Pair<HttpStatusCode, String> {
+    /** 경로로 담당 API를 찾는다. */
+    private suspend fun route(request: HttpRequestData): MockResponse {
         val path = request.url.encodedPath.removePrefix(BASE_PATH)
-        return when (request.method to path) {
-            HttpMethod.Post to "auth/login" -> HttpStatusCode.OK to ok(auth.login(request.decode<LoginRequest>()))
-            HttpMethod.Get to "auth/me" -> HttpStatusCode.OK to ok(auth.me(request.headers))
-            else -> throw MockApiException(HttpStatusCode.NotFound, ErrorResponse.NOT_FOUND, "존재하지 않는 API입니다.")
+        val method = request.method
+        return when {
+            method == HttpMethod.Post && path == "auth/login" -> ok(auth.login(request.decode()))
+            method == HttpMethod.Get && path == "auth/me" -> ok(auth.me(request.headers))
+            path == "tasks" -> routeTasks(request)
+            path.startsWith("tasks/") -> routeTaskById(request, id = path.removePrefix("tasks/"))
+            else -> throw notFound()
         }
     }
 
+    /** `/tasks`: 목록, 생성. 로그인이 필요하다. */
+    private suspend fun routeTasks(request: HttpRequestData): MockResponse {
+        val user = auth.authenticate(request.headers)
+        return when (request.method) {
+            HttpMethod.Get -> ok(tasks.list(user, request.url.parameters))
+            HttpMethod.Post -> ok(tasks.create(user, request.decode()), HttpStatusCode.Created)
+            else -> throw notFound()
+        }
+    }
+
+    /** `/tasks/:id`: 상세, 수정, 삭제. 로그인이 필요하다. */
+    private suspend fun routeTaskById(
+        request: HttpRequestData,
+        id: String,
+    ): MockResponse {
+        val user = auth.authenticate(request.headers)
+        return when (request.method) {
+            HttpMethod.Get -> ok(tasks.get(user, id))
+            HttpMethod.Patch -> ok(tasks.update(user, id, request.decode()))
+            HttpMethod.Delete -> noContent { tasks.delete(user, id) }
+            else -> throw notFound()
+        }
+    }
+
+    /** 처리 중 난 예외를 실패 응답으로 바꾼다. */
+    private fun Throwable.toErrorResponse(): MockResponse =
+        when (this) {
+            // 코루틴 취소는 응답으로 바꾸지 않고 그대로 다시 던진다.
+            is CancellationException -> {
+                throw this
+            }
+
+            // API가 의도한 실패(401, 404, 400 등)
+            is MockApiException -> {
+                error(status = status, code = code, message = message, fields = fields)
+            }
+
+            // 요청 본문이 JSON이 아니거나 필수 필드가 없음
+            is SerializationException -> {
+                error(
+                    status = HttpStatusCode.BadRequest,
+                    code = ErrorResponse.VALIDATION_ERROR,
+                    message = "요청 형식이 올바르지 않습니다.",
+                )
+            }
+
+            // 실서버처럼, 예상하지 못한 오류는 500으로 응답한다.
+            else -> {
+                error(
+                    status = HttpStatusCode.InternalServerError,
+                    code = ErrorResponse.INTERNAL_ERROR,
+                    message = "서버 오류가 발생했습니다.",
+                )
+            }
+        }
+
+    private fun notFound() = MockApiException(HttpStatusCode.NotFound, ErrorResponse.NOT_FOUND, "존재하지 않는 API입니다.")
+
     private suspend inline fun <reified T> HttpRequestData.decode(): T = json.decodeFromString(body.toByteArray().decodeToString())
 
-    private inline fun <reified T> ok(data: T): String = json.encodeToString(ApiResponse(success = true, data = data))
+    /** 성공 응답 `{ "success": true, "data": ... }` */
+    private inline fun <reified T> ok(
+        data: T,
+        status: HttpStatusCode = HttpStatusCode.OK,
+    ) = MockResponse(status, json.encodeToString(ApiResponse(success = true, data = data)))
 
+    /** 본문 없는 성공 응답(204). [action]을 실행한 뒤 응답한다. */
+    private inline fun noContent(action: () -> Unit): MockResponse {
+        action()
+        return MockResponse(HttpStatusCode.NoContent, body = "")
+    }
+
+    /** 실패 응답 `{ "success": false, "error": { ... } }` */
     private fun error(
+        status: HttpStatusCode,
         code: String,
         message: String,
-    ): String = json.encodeToString(ApiResponse<JsonElement>(success = false, error = ErrorResponse(code = code, message = message)))
+        fields: Map<String, FieldErrorResponse>? = null,
+    ): MockResponse {
+        val error = ErrorResponse(code = code, message = message, fields = fields)
+        return MockResponse(
+            status,
+            json.encodeToString(ApiResponse<JsonElement>(success = false, error = error)),
+        )
+    }
+
+    /** 보낼 응답의 상태 코드와 본문. */
+    private data class MockResponse(
+        val status: HttpStatusCode,
+        val body: String,
+    )
 
     companion object {
         /** Mock 서버를 쓸 때 [io.github.parkjiminnnn.actionfit_test.data.remote.ApiClient]에 넣을 주소. 명세의 `{BASE_URL}/api/v1`. */
