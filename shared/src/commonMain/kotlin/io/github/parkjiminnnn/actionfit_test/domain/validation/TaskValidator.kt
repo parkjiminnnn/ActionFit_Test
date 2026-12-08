@@ -1,6 +1,6 @@
 package io.github.parkjiminnnn.actionfit_test.domain.validation
 
-import io.github.parkjiminnnn.actionfit_test.domain.model.TaskDraft
+import io.github.parkjiminnnn.actionfit_test.domain.model.TaskForm
 
 enum class TaskField {
     TITLE,
@@ -28,10 +28,10 @@ object TaskRules {
  */
 object TaskValidator {
     /** 규칙을 어긴 필드와 이유. 비어 있으면 통과. */
-    fun validate(draft: TaskDraft): Map<TaskField, FieldError> =
+    fun validate(form: TaskForm): Map<TaskField, FieldError> =
         buildMap {
-            validateTitle(draft.title)?.let { put(TaskField.TITLE, it) }
-            validateDescription(draft.description)?.let { put(TaskField.DESCRIPTION, it) }
+            validateTitle(form.title)?.let { put(TaskField.TITLE, it) }
+            validateDescription(form.description)?.let { put(TaskField.DESCRIPTION, it) }
         }
 
     fun validateTitle(title: String): FieldError? {

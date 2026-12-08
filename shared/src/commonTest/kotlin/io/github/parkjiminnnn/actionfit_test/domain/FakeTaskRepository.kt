@@ -2,7 +2,7 @@ package io.github.parkjiminnnn.actionfit_test.domain
 
 import io.github.parkjiminnnn.actionfit_test.domain.model.Page
 import io.github.parkjiminnnn.actionfit_test.domain.model.Task
-import io.github.parkjiminnnn.actionfit_test.domain.model.TaskDraft
+import io.github.parkjiminnnn.actionfit_test.domain.model.TaskForm
 import io.github.parkjiminnnn.actionfit_test.domain.model.TaskPriority
 import io.github.parkjiminnnn.actionfit_test.domain.model.TaskQuery
 import io.github.parkjiminnnn.actionfit_test.domain.model.TaskStatus
@@ -11,25 +11,25 @@ import kotlin.time.Instant
 
 /** UseCase 테스트용. 어떤 메서드가 어떤 값으로 호출됐는지 기록한다. */
 class FakeTaskRepository : TaskRepository {
-    val created = mutableListOf<TaskDraft>()
-    val updated = mutableListOf<Pair<String, TaskDraft>>()
+    val created = mutableListOf<TaskForm>()
+    val updated = mutableListOf<Pair<String, TaskForm>>()
     val statusChanges = mutableListOf<Pair<String, TaskStatus>>()
 
     override suspend fun getTasks(query: TaskQuery): Page<Task> = error("not used")
 
     override suspend fun getTask(id: String): Task = error("not used")
 
-    override suspend fun createTask(draft: TaskDraft): Task {
-        created += draft
-        return draft.toTask(id = "t_new")
+    override suspend fun createTask(form: TaskForm): Task {
+        created += form
+        return form.toTask(id = "t_new")
     }
 
     override suspend fun updateTask(
         id: String,
-        draft: TaskDraft,
+        form: TaskForm,
     ): Task {
-        updated += id to draft
-        return draft.toTask(id = id)
+        updated += id to form
+        return form.toTask(id = id)
     }
 
     override suspend fun changeStatus(
@@ -61,7 +61,7 @@ fun sampleTask(
         updatedAt = FIXED_TIME,
     )
 
-private fun TaskDraft.toTask(id: String): Task =
+private fun TaskForm.toTask(id: String): Task =
     Task(
         id = id,
         userId = "u_1",

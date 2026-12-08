@@ -2,7 +2,7 @@ package io.github.parkjiminnnn.actionfit_test.domain.usecase
 
 import io.github.parkjiminnnn.actionfit_test.domain.error.DomainError
 import io.github.parkjiminnnn.actionfit_test.domain.model.Task
-import io.github.parkjiminnnn.actionfit_test.domain.model.TaskDraft
+import io.github.parkjiminnnn.actionfit_test.domain.model.TaskForm
 import io.github.parkjiminnnn.actionfit_test.domain.repository.TaskRepository
 import io.github.parkjiminnnn.actionfit_test.domain.validation.TaskValidator
 
@@ -18,9 +18,9 @@ class SaveTaskUseCase(
     /** [taskId]가 null이면 생성, 있으면 수정. */
     suspend operator fun invoke(
         taskId: String?,
-        draft: TaskDraft,
+        form: TaskForm,
     ): Task {
-        val normalized = draft.normalized()
+        val normalized = form.normalized()
         val errors = TaskValidator.validate(normalized)
         if (errors.isNotEmpty()) throw DomainError.Validation(errors)
 

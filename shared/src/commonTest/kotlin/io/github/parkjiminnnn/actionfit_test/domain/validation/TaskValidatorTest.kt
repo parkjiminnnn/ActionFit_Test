@@ -1,6 +1,6 @@
 package io.github.parkjiminnnn.actionfit_test.domain.validation
 
-import io.github.parkjiminnnn.actionfit_test.domain.model.TaskDraft
+import io.github.parkjiminnnn.actionfit_test.domain.model.TaskForm
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -9,7 +9,7 @@ import kotlin.test.assertTrue
 class TaskValidatorTest {
     @Test
     fun 올바른_입력은_에러가_없다() {
-        val errors = TaskValidator.validate(TaskDraft(title = "기획서 검토", description = "1차 리뷰"))
+        val errors = TaskValidator.validate(TaskForm(title = "기획서 검토", description = "1차 리뷰"))
 
         assertTrue(errors.isEmpty())
     }
@@ -56,7 +56,7 @@ class TaskValidatorTest {
 
     @Test
     fun 여러_필드가_틀리면_모두_보고한다() {
-        val errors = TaskValidator.validate(TaskDraft(title = "", description = "a".repeat(501)))
+        val errors = TaskValidator.validate(TaskForm(title = "", description = "a".repeat(501)))
 
         assertEquals(
             mapOf(

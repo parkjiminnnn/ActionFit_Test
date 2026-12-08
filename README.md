@@ -146,7 +146,7 @@ shared/src/commonMain/
 
 #### 입력과 검증
 
-**`TaskDraft`**: 생성 화면과 수정 화면이 함께 사용하는 입력 모델입니다. `title`, `description`, `status`, `priority`,
+**`TaskForm`**: 생성 화면과 수정 화면이 함께 사용하는 입력 모델입니다. `title`, `description`, `status`, `priority`,
 `dueDate`를 가집니다.
 
 **`TaskValidator`**
@@ -189,8 +189,8 @@ interface AuthRepository {
 interface TaskRepository {
     suspend fun getTasks(query: TaskQuery): Page<Task>
     suspend fun getTask(id: String): Task
-    suspend fun createTask(draft: TaskDraft): Task
-    suspend fun updateTask(id: String, draft: TaskDraft): Task
+    suspend fun createTask(form: TaskForm): Task
+    suspend fun updateTask(id: String, form: TaskForm): Task
     suspend fun changeStatus(id: String, status: TaskStatus): Task
     suspend fun deleteTask(id: String)
 }
