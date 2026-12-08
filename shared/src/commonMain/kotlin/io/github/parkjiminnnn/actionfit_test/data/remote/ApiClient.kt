@@ -16,7 +16,6 @@ import io.ktor.client.request.request
 import io.ktor.client.statement.bodyAsText
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.io.IOException
-import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 
@@ -55,11 +54,27 @@ class ApiClient(
     internal val httpClient = if (engine != null) HttpClient(engine, config) else HttpClient(config)
 
     /** 요청을 보내고 응답의 `data`를 [T]로 돌려준다. */
-    suspend inline fun <reified T> request(noinline block: HttpRequestBuilder.() -> Unit): T =
+    suspend inline fun <reified T> request(noinline block: HttpRequestBuilder.() -> Unit): T = request<T, T>({ it }, block)
+
+    /**
+     * 요청을 보내고 응답의 `data`를 [transform]으로 바꿔 돌려준다. 예: `request(TaskResponse::toDomain) { ... }`
+     *
+     * 바꾸는 중 실패도(예: 앱이 모르는 상태 값) [DomainError]로 바뀌도록 [safeApiCall] 안에서 바꾼다.
+     */
+    suspend inline fun <reified T, R> request(
+        crossinline transform: (T) -> R,
+        noinline block: HttpRequestBuilder.() -> Unit,
+    ): R =
         safeApiCall {
             val body = httpClient.request(block).bodyAsText()
-            json.decodeFromString<ApiResponse<T>>(body).data ?: throw DomainError.Server()
+            val data = json.decodeFromString<ApiResponse<T>>(body).data ?: throw DomainError.Server()
+            transform(data)
         }
+
+    /** 본문이 없는 응답(204 No Content)을 받는 요청. 성공 여부만 확인한다. */
+    suspend fun requestNoContent(block: HttpRequestBuilder.() -> Unit) {
+        safeApiCall { httpClient.request(block) }
+    }
 
     /** [call]에서 나는 네트워크·HTTP·응답 형식 예외를 [DomainError]로 바꿔 던진다. */
     @PublishedApi
@@ -74,8 +89,9 @@ class ApiClient(
             // 4xx, 5xx. Ktor 3는 응답 본문을 메모리에 보관하므로 예외 후에도 본문을 읽을 수 있다.
             is ResponseException -> parseError(response.bodyAsText()).toDomainError(response.status.value)
             is IOException -> DomainError.Network(this)
-            // 성공 응답인데 본문이 명세와 다른 형식
-            is SerializationException -> DomainError.Server(cause = this)
+            // 성공 응답인데 본문이 명세와 다른 형식(SerializationException),
+            // 또는 도메인으로 바꿀 수 없는 값(모르는 enum 값, 날짜 형식 오류). 둘 다 IllegalArgumentException의 하위 타입이다.
+            is IllegalArgumentException -> DomainError.Server(cause = this)
             // DomainError, 코루틴 취소, 프로그래밍 버그
             else -> this
         }

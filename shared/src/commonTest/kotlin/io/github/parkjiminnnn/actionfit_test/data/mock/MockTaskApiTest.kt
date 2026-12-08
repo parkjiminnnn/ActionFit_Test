@@ -13,7 +13,6 @@ import io.github.parkjiminnnn.actionfit_test.domain.error.DomainError
 import io.github.parkjiminnnn.actionfit_test.domain.validation.FieldError
 import io.github.parkjiminnnn.actionfit_test.domain.validation.TaskField
 import io.ktor.client.request.HttpRequestBuilder
-import io.ktor.client.request.delete
 import io.ktor.client.request.parameter
 import io.ktor.client.request.setBody
 import io.ktor.client.request.url
@@ -75,7 +74,10 @@ class MockTaskApiTest {
         }
 
     private suspend fun delete(id: String) {
-        api.safeApiCall { api.httpClient.delete("tasks/$id") }
+        api.requestNoContent {
+            method = HttpMethod.Delete
+            url("tasks/$id")
+        }
     }
 
     private fun HttpRequestBuilder.json(body: Any) {
