@@ -17,12 +17,18 @@ import io.ktor.client.request.url
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlin.time.Instant
 
 class ApiClientTest {
@@ -157,6 +163,26 @@ class ApiClientTest {
             assertFailsWith<DomainError.Server> {
                 client { json("""{ "success": true, "data": { "id": 1 } }""") }.request<UserResponse> { url("x") }
             }
+        }
+
+    @Test
+    fun 요청이_취소되면_DomainError로_바꾸지_않는다() =
+        runTest {
+            val started = CompletableDeferred<Unit>()
+            val job =
+                launch {
+                    client {
+                        started.complete(Unit)
+                        awaitCancellation()
+                    }.request<UserResponse> { url("x") }
+                }
+            var cause: Throwable? = null
+            job.invokeOnCompletion { cause = it }
+
+            started.await()
+            job.cancelAndJoin()
+
+            assertTrue(cause is CancellationException, "취소가 아닌 예외로 끝남: $cause")
         }
 
     private fun session(token: String) =
