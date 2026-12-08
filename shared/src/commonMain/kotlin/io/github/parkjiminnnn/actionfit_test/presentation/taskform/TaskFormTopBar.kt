@@ -28,7 +28,7 @@ import org.jetbrains.compose.resources.stringResource
  * 저장 버튼을 위에 두어 키보드가 올라와도 가려지지 않게 한다.
  *
  * @param showSave 입력 중일 때만 저장 버튼을 보여준다.
- * @param isSaving 저장 요청 중에는 버튼 자리에 진행 표시를 보여준다.
+ * @param isSaving 저장 요청 중에는 버튼 자리에 진행 표시를 보여준다. 뒤로 가기 버튼도 막는다.
  */
 @Composable
 internal fun TaskFormTopBar(
@@ -40,7 +40,7 @@ internal fun TaskFormTopBar(
 ) {
     TopAppBar(
         title = { Text(stringResource(if (isEdit) Res.string.title_task_edit else Res.string.title_task_create)) },
-        navigationIcon = { BackButton(onClick = onBack) },
+        navigationIcon = { BackButton(onClick = onBack, enabled = !isSaving) },
         actions = {
             when {
                 !showSave -> Unit

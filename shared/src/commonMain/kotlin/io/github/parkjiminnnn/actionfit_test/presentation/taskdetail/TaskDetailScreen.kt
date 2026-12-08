@@ -27,6 +27,9 @@ import androidx.compose.ui.unit.dp
 import io.github.parkjiminnnn.actionfit_test.presentation.component.ErrorContent
 import io.github.parkjiminnnn.actionfit_test.presentation.component.LoadingContent
 import io.github.parkjiminnnn.actionfit_test.presentation.theme.AppTheme
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationEventHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 
@@ -58,6 +61,8 @@ fun TaskDetailScreen(
     // 화면 회전 등으로 화면이 다시 만들어져도 다이얼로그가 닫히지 않도록 저장한다.
     var showDeleteDialog by rememberSaveable { mutableStateOf(false) }
     val loaded = state as? TaskDetailUiState.Loaded
+    // 삭제 요청 중에 화면을 떠나면 삭제 결과(성공·실패)를 사용자가 알 수 없으므로 시스템 뒤로 가기도 막는다.
+    NavigationEventHandler(state = rememberNavigationEventState(NavigationEventInfo.None), isBackEnabled = loaded?.isDeleting == true)
 
     Scaffold(
         topBar = {

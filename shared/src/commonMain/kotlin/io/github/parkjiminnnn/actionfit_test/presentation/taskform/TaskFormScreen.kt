@@ -29,6 +29,9 @@ import io.github.parkjiminnnn.actionfit_test.domain.validation.TaskField
 import io.github.parkjiminnnn.actionfit_test.presentation.component.ErrorContent
 import io.github.parkjiminnnn.actionfit_test.presentation.component.LoadingContent
 import io.github.parkjiminnnn.actionfit_test.presentation.theme.AppTheme
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationEventHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import kotlinx.datetime.LocalDate
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
@@ -53,6 +56,8 @@ fun TaskFormScreen(
     onSaveErrorShown: () -> Unit,
 ) {
     val editing = state.content as? TaskFormContent.Editing
+    // 저장 요청 중에 화면을 떠나면 저장 결과(성공·실패)를 사용자가 알 수 없으므로 시스템 뒤로 가기도 막는다.
+    NavigationEventHandler(state = rememberNavigationEventState(NavigationEventInfo.None), isBackEnabled = editing?.isSaving == true)
     val snackbarHostState = remember { SnackbarHostState() }
     val currentOnSaveErrorShown by rememberUpdatedState(onSaveErrorShown)
 
