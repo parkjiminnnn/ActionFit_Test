@@ -37,7 +37,7 @@ import kotlinx.serialization.json.jsonPrimitive
  */
 class ApiClient(
     baseUrl: String,
-    sessionStorage: SessionStorage,
+    private val sessionStorage: SessionStorage,
     engine: HttpClientEngine? = null,
     requestTimeoutMillis: Long = REQUEST_TIMEOUT_MILLIS,
 ) {
@@ -95,7 +95,13 @@ class ApiClient(
     private suspend fun Throwable.toDomainError(): Throwable =
         when (this) {
             // 4xx, 5xx. Ktor 3는 응답 본문을 메모리에 보관하므로 예외 후에도 본문을 읽을 수 있다.
-            is ResponseException -> parseError(response.bodyAsText()).toDomainError(response.status.value)
+            is ResponseException -> {
+                parseError(response.bodyAsText()).toDomainError(response.status.value).also {
+                    // 토큰이 만료되었거나 서버가 더 이상 인정하지 않으면 보관한 토큰도 지운다. 화면은 로그인 여부를 보고 로그인 화면으로 이동한다.
+                    if (it is DomainError.Unauthorized) sessionStorage.clear()
+                }
+            }
+
             is IOException -> DomainError.Network(this)
             // 성공 응답인데 본문이 명세와 다른 형식(SerializationException),
             // 또는 도메인으로 바꿀 수 없는 값(모르는 enum 값, 날짜 형식 오류). 둘 다 IllegalArgumentException의 하위 타입이다.

@@ -12,6 +12,9 @@ import io.github.parkjiminnnn.actionfit_test.domain.model.User
 import io.github.parkjiminnnn.actionfit_test.domain.repository.AuthRepository
 import io.ktor.client.request.url
 import io.ktor.http.HttpMethod
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlin.time.Clock
 
 /**
@@ -42,4 +45,6 @@ class AuthRepositoryImpl(
     }
 
     override suspend fun currentUser(): User = api.request(UserResponse::toDomain) { url("auth/me") }
+
+    override val isLoggedIn: Flow<Boolean> = sessionStorage.session.map { it != null }.distinctUntilChanged()
 }
