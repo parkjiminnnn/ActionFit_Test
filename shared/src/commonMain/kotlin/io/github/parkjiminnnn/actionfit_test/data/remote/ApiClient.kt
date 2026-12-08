@@ -8,6 +8,7 @@ import io.github.parkjiminnnn.actionfit_test.domain.error.DomainError
 import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig
 import io.ktor.client.engine.HttpClientEngine
+import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.ResponseException
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
@@ -32,11 +33,13 @@ import kotlinx.serialization.json.jsonPrimitive
  * @param baseUrl `/`로 끝나야 한다. 요청 경로(`tasks`)가 그 뒤에 붙는다.
  * @param engine 앱 내장 Mock 서버(MockEngine)를 쓸 때 넣는다.
  *   null이면 Ktor가 의존성에 있는 플랫폼 엔진(Android는 OkHttp)을 골라 실제 네트워크로 통신한다.
+ * @param requestTimeoutMillis 요청 하나를 기다리는 최대 시간. 넘으면 [DomainError.Network]. 테스트에서 짧게 줄일 수 있게 받는다.
  */
 class ApiClient(
     baseUrl: String,
     sessionStorage: SessionStorage,
     engine: HttpClientEngine? = null,
+    requestTimeoutMillis: Long = REQUEST_TIMEOUT_MILLIS,
 ) {
     /** 서버가 앱이 모르는 필드를 추가해도 읽을 수 있게 한다. */
     @PublishedApi
@@ -46,6 +49,8 @@ class ApiClient(
         // 2xx가 아니면 ResponseException을 던진다(Retrofit의 HttpException과 같은 역할).
         expectSuccess = true
         install(ContentNegotiation) { json(json) }
+        // 서버가 응답하지 않으면 기다리지 않고 Network 에러로 끝낸다. 저장 중에는 뒤로 가기를 막으므로 화면에 갇히지 않게 한다.
+        install(HttpTimeout) { this.requestTimeoutMillis = requestTimeoutMillis }
         // 요청마다 실행되므로, 로그인·로그아웃 직후 요청부터 바로 반영된다.
         defaultRequest {
             url(baseUrl)
@@ -117,5 +122,10 @@ class ApiClient(
             code = error.getValue("code").jsonPrimitive.content,
             message = error["message"]?.jsonPrimitive?.content.orEmpty(),
         )
+    }
+
+    companion object {
+        /** 실서버 응답을 기다리는 기본 최대 시간. */
+        const val REQUEST_TIMEOUT_MILLIS = 15_000L
     }
 }

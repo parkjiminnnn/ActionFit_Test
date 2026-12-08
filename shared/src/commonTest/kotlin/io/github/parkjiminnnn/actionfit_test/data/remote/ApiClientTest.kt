@@ -171,6 +171,20 @@ class ApiClientTest {
         }
 
     @Test
+    fun 응답이_제한_시간을_넘으면_Network() =
+        runTest {
+            val client =
+                ApiClient(
+                    baseUrl = "https://api.test/",
+                    sessionStorage = sessionStorage,
+                    engine = MockEngine { awaitCancellation() },
+                    requestTimeoutMillis = 100,
+                )
+
+            assertFailsWith<DomainError.Network> { client.request<UserResponse> { url("x") } }
+        }
+
+    @Test
     fun 성공_본문의_형식이_다르면_Server() =
         runTest {
             assertFailsWith<DomainError.Server> {
