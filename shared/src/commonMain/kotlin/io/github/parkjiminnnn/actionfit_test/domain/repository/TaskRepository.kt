@@ -5,6 +5,8 @@ import io.github.parkjiminnnn.actionfit_test.domain.model.Task
 import io.github.parkjiminnnn.actionfit_test.domain.model.TaskForm
 import io.github.parkjiminnnn.actionfit_test.domain.model.TaskQuery
 import io.github.parkjiminnnn.actionfit_test.domain.model.TaskStatus
+import io.github.parkjiminnnn.actionfit_test.domain.model.TaskChange
+import kotlinx.coroutines.flow.Flow
 
 /**
  * 로그인한 유저 본인의 할 일만 다룬다.
@@ -30,4 +32,7 @@ interface TaskRepository {
     ): Task
 
     suspend fun deleteTask(id: String)
+
+    /** 생성·수정·상태 변경·삭제가 성공할 때마다 바뀐 내용을 알린다. 실패한 요청은 알리지 않는다. */
+    val changes: Flow<TaskChange>
 }
