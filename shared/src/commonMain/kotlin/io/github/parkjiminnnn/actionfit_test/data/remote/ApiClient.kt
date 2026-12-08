@@ -5,6 +5,7 @@ import io.github.parkjiminnnn.actionfit_test.data.remote.mapper.toDomainError
 import io.github.parkjiminnnn.actionfit_test.data.session.SessionStorage
 import io.github.parkjiminnnn.actionfit_test.domain.error.DomainError
 import io.ktor.client.HttpClient
+import io.ktor.client.HttpClientConfig
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.plugins.ResponseException
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
@@ -26,30 +27,32 @@ import kotlinx.serialization.json.JsonElement
  * - 공통 응답(`{ success, data, error }`)을 풀어 `data`만 돌려준다.
  * - 실패는 모두 [DomainError]로 바꿔 던진다.
  *
- * @param engine 실제 네트워크(OkHttp) 또는 앱 내장 Mock 서버(MockEngine).
  * @param baseUrl `/`로 끝나야 한다. 요청 경로(`tasks`)가 그 뒤에 붙는다.
+ * @param engine 앱 내장 Mock 서버(MockEngine)를 쓸 때 넣는다.
+ *   null이면 Ktor가 의존성에 있는 플랫폼 엔진(Android는 OkHttp)을 골라 실제 네트워크로 통신한다.
  */
 class ApiClient(
-    engine: HttpClientEngine,
     baseUrl: String,
     sessionStorage: SessionStorage,
+    engine: HttpClientEngine? = null,
 ) {
     /** 서버가 앱이 모르는 필드를 추가해도 읽을 수 있게 한다. */
     @PublishedApi
     internal val json = Json { ignoreUnknownKeys = true }
 
-    @PublishedApi
-    internal val httpClient =
-        HttpClient(engine) {
-            // 2xx가 아니면 ResponseException을 던진다(Retrofit의 HttpException과 같은 역할).
-            expectSuccess = true
-            install(ContentNegotiation) { json(json) }
-            // 요청마다 실행되므로, 로그인·로그아웃 직후 요청부터 바로 반영된다.
-            defaultRequest {
-                url(baseUrl)
-                sessionStorage.get()?.let { bearerAuth(it.accessToken) }
-            }
+    private val config: HttpClientConfig<*>.() -> Unit = {
+        // 2xx가 아니면 ResponseException을 던진다(Retrofit의 HttpException과 같은 역할).
+        expectSuccess = true
+        install(ContentNegotiation) { json(json) }
+        // 요청마다 실행되므로, 로그인·로그아웃 직후 요청부터 바로 반영된다.
+        defaultRequest {
+            url(baseUrl)
+            sessionStorage.get()?.let { bearerAuth(it.accessToken) }
         }
+    }
+
+    @PublishedApi
+    internal val httpClient = if (engine != null) HttpClient(engine, config) else HttpClient(config)
 
     /** 요청을 보내고 응답의 `data`를 [T]로 돌려준다. */
     suspend inline fun <reified T> request(noinline block: HttpRequestBuilder.() -> Unit): T =

@@ -37,7 +37,7 @@ class MockTaskApiTest {
             override fun now(): Instant = now
         }
     private val sessionStorage = InMemorySessionStorage()
-    private val api = ApiClient(MockServer(clock).engine, MockServer.BASE_URL, sessionStorage)
+    private val api = ApiClient(MockServer.BASE_URL, sessionStorage, MockServer(clock).engine)
 
     private suspend fun loginAsUser1() {
         val response: LoginResponse =

@@ -24,7 +24,7 @@ import kotlin.time.Instant
 class MockAuthApiTest {
     private val clock = TestClock(Instant.parse("2026-12-08T00:00:00Z"))
     private val sessionStorage = InMemorySessionStorage()
-    private val api = ApiClient(MockServer(clock).engine, MockServer.BASE_URL, sessionStorage)
+    private val api = ApiClient(MockServer.BASE_URL, sessionStorage, MockServer(clock).engine)
 
     private suspend fun login(
         email: String,
