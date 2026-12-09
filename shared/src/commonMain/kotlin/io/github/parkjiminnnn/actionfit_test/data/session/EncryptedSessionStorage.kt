@@ -59,42 +59,23 @@ class EncryptedSessionStorage(
 
     /**
      * DB의 세션을 읽어 메모리에 올린다. 저장·삭제와 겹치지 않도록 같은 잠금 안에서 부른다.
-     *
      * 이미 메모리에 세션이 있으면(이번 실행에서 로그인했거나 이미 불러왔으면) 그대로 쓴다.
-     * DB를 읽지 못하면 이번에는 로그아웃 상태로 시작하고 기록은 남겨 둔다. 다음 실행 때 다시 읽을 수 있다.
-     * 복호화나 변환에 실패하면(Keystore 키가 지워짐, 기록 손상 등) 다시 읽어도 같으므로 기록을 지운다.
      */
     private suspend fun load(): AuthSession? {
         _session.value?.let { return it }
-        val entity =
-            try {
-                dao.get()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                null
-            } ?: return null
-        val session =
-            try {
-                Json.decodeFromString<StoredSession>(cipher.decrypt(entity.encrypted).decodeToString()).toDomain()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                clearUnreadable()
-                return null
-            }
+
+        // 읽지 못하면 일시적인 문제일 수 있으므로 기록은 남기고, 이번에는 로그아웃 상태로 시작한다.
+        val entity = nullOnFailure { dao.get() } ?: return null
+
+        // 풀지 못하면(Keystore 키가 지워짐, 기록 손상 등) 다시 읽어도 같으므로 기록을 지운다.
+        val session = nullOnFailure { entity.decrypt() }
+        if (session == null) {
+            nullOnFailure { dao.clear() }
+            return null
+        }
+
         _session.value = session
         return session
-    }
-
-    private suspend fun clearUnreadable() {
-        try {
-            dao.clear()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            // 지우지 못해도 다음 실행 때 다시 읽기에 실패해 같은 처리를 한다.
-        }
     }
 
     /**
@@ -102,18 +83,29 @@ class EncryptedSessionStorage(
      * 다음 실행 때 저장된 세션이 없거나(로그인 저장 실패) 지우지 못한 세션이 401로 다시 지워질 뿐이다.
      */
     private suspend fun writeCurrent() {
+        val current = _session.value
+        nullOnFailure {
+            if (current == null) dao.clear() else dao.save(current.encrypt())
+        }
+    }
+
+    private fun AuthSession.encrypt(): SessionEntity {
+        val json = Json.encodeToString(toStored())
+        return SessionEntity(encrypted = cipher.encrypt(json.encodeToByteArray()))
+    }
+
+    private fun SessionEntity.decrypt(): AuthSession {
+        val json = cipher.decrypt(encrypted).decodeToString()
+        return Json.decodeFromString<StoredSession>(json).toDomain()
+    }
+
+    /** [block]이 실패하면 null을 돌려준다. 코루틴 취소는 삼키지 않고 그대로 던진다. */
+    private inline fun <T> nullOnFailure(block: () -> T): T? =
         try {
-            val current = _session.value
-            if (current == null) {
-                dao.clear()
-            } else {
-                val json = Json.encodeToString(current.toStored())
-                dao.save(SessionEntity(encrypted = cipher.encrypt(json.encodeToByteArray())))
-            }
+            block()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            // 위 설명대로 무시한다.
+            null
         }
-    }
 }
