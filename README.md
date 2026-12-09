@@ -219,6 +219,7 @@ shared/schemas/            Room DB 구조(버전별 JSON)
 ```kotlin
 interface AuthRepository {
     suspend fun login(email: String, password: String): AuthSession
+    suspend fun restoreSession(): Boolean   // 앱 시작 때 저장된 세션 복원. 없거나 만료면 지우고 false
     suspend fun logout()
     suspend fun currentUser(): User
     val isLoggedIn: Flow<Boolean>      // 로그인·로그아웃·토큰 만료 시 바뀜
