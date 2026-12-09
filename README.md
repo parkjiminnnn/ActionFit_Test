@@ -431,7 +431,7 @@ Repository부터 `ApiClient`까지는 Mock 모드와 실서버 모드가 같은 
 | `mapper/DtoMapper`, `mapper/ApiValues`        | DTO ↔ 도메인 모델 변환. 도메인 enum과 API 문자열(`todo`, `high` 등)의 대응표를 앱과 Mock 서버가 함께 사용                     |
 | `mapper/ErrorMapper`                          | 실패 응답 → `DomainError` 변환                                                                              |
 | `SessionStorage`                              | 로그인 세션(토큰, 만료 시각, 사용자) 보관소. 세션을 `StateFlow`로 내보내 로그인 여부(`isLoggedIn`)의 출처가 됨. 구현은 메모리 보관(`InMemorySessionStorage`, 테스트용)과 암호화 저장(`EncryptedSessionStorage`, 앱) 두 가지 |
-| `EncryptedSessionStorage`                     | 세션을 메모리에 두고, 저장·삭제할 때 세션 전체(JSON)를 암호화해 앱 DB에도 반영. 암호화와 DB 쓰기는 IO 스레드에서 함 |
+| `EncryptedSessionStorage`                     | 세션을 메모리에 두고, 저장·삭제할 때 세션 전체(JSON)를 암호화해 앱 DB에도 반영. DB 반영은 앱 수명 동안 유지되는 범위에서 IO 스레드로, 한 번에 하나씩 실행함 |
 | `KeystoreSessionCipher` (androidMain)         | Android Keystore 안에 만든 AES-256 키로 AES-GCM 암호화. 키는 Keystore 밖으로 꺼낼 수 없음. 결과는 IV(12바이트) + 암호문 |
 | `AppDatabase`, `SessionDao`, `SessionEntity`  | 앱의 Room DB(`app.db`). `session` 테이블에 암호화한 세션 한 행만 둠 |
 | `AuthRepositoryImpl`, `TaskRepositoryImpl`    | 도메인의 Repository 인터페이스 구현. 요청을 만들어 `ApiClient`로 보내고, 응답을 도메인 모델로 바꿔 돌려줌. `TaskRepositoryImpl`은 생성·수정·상태 변경·삭제가 성공하면 `changes`로 알림                           |
@@ -797,7 +797,8 @@ Release APK는 서명 키로 서명해야 만들어집니다. 서명 키와 비�
 | 토큰 암호화는 Keystore 키로 직접 AES-GCM 암호화 | 예전 표준이던 `EncryptedSharedPreferences`(androidx security-crypto)는 deprecated 됨. Keystore에 만든 키는 앱 밖으로 꺼낼 수 없으므로, 암호문이 담긴 DB 파일을 꺼내도 풀 수 없음. 안전성은 저장 위치가 아니라 키가 보장하므로 암호문은 DB에 둠 |
 | 토큰만이 아니라 세션 전체(토큰, 만료 시각, 이메일·이름 등)를 암호화 | 이메일·이름도 개인정보이므로 함께 가림. 한 덩어리로 암호화하면 테이블도 한 칸(`encrypted`)으로 단순해짐 |
 | 세션은 Room으로 저장하고, 앱 DB와 Mock 서버 DB를 나눔 | Mock 데이터도 Room에 저장할 예정이라 저장 도구를 하나로 통일하고, Database Inspector로 확인할 수 있게 함. Mock 서버는 앱 안의 원격 서버 역할이므로 앱의 세션과 같은 DB에 두지 않음 |
-| 세션 저장·삭제(`save`·`clear`)를 `suspend`로 바꿈 | DB 쓰기가 끝난 뒤 로그인이 끝나게 하고, 별도 코루틴 범위를 두지 않기 위함. 기존 호출부가 모두 `suspend` 함수 안이라 호출 코드는 바뀌지 않음 |
+| 세션 저장·삭제(`save`·`clear`)를 `suspend`로 바꿈 | DB 쓰기가 끝난 뒤 로그인이 끝나게 하기 위함. 기존 호출부가 모두 `suspend` 함수 안이라 호출 코드는 바뀌지 않음 |
+| 세션의 DB 반영은 저장소가 가진 범위에서, 잠금(`Mutex`)으로 하나씩 실행하고 그 시점의 메모리 값을 씀 | 호출한 화면의 범위(`viewModelScope`)에서 하면, 로그인·로그아웃 직후 그 화면이 닫히면서 DB 반영이 취소될 수 있음. 저장과 삭제가 겹치면 끝나는 순서가 바뀌어 로그아웃했는데 DB에 세션이 남을 수 있으므로, 잠금 안에서 지금 메모리 값을 읽어 씀. 실행 순서가 바뀌어도 마지막 반영이 마지막 메모리 값을 쓰므로 DB는 결국 메모리와 같아짐 |
 | 세션을 디스크에 남기지 못해도 로그인·로그아웃은 막지 않음 | Keystore·DB 오류로 로그인 자체가 실패하면 앱을 쓸 수 없음. 이번 실행 동안은 메모리의 세션으로 동작하고, 다음 실행 때 자동 로그인이 안 되는 정도로 그침. 화면은 메모리 값으로 바로 바뀌고 디스크는 그 뒤에 반영함 |
 | 의존성 주입은 라이브러리 없이 직접 구성(`AppContainer`) | 만들 객체가 적고(세션 저장소, API 클라이언트, Repository 2개), Hilt는 KMP 공통 코드에서 쓸 수 없음. 라이브러리 설정 없이 생성자로 넘기는 것만으로 충분함 |
 | `AppContainer`는 `Application`에서 하나만 만듦 | `Activity`에서 만들면 화면 회전 때마다 새로 만들어져 로그인 세션과 Mock 서버 데이터가 사라짐. 에뮬레이터에서 로그인·할 일 생성 후 회전해도 유지되는 것을 확인함 |
