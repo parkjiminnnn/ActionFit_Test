@@ -11,6 +11,10 @@ plugins {
 }
 
 kotlin {
+    compilerOptions {
+        // Room이 DB 생성 코드를 플랫폼별로 채우는 expect object(AppDatabaseConstructor)를 쓴다. 이 문법은 Beta라 경고를 끈다.
+        freeCompilerArgs.add("-Xexpect-actual-classes")
+    }
     android {
         namespace = "io.github.parkjiminnnn.actionfit_test.shared"
         compileSdk {

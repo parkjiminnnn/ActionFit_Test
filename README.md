@@ -3,7 +3,7 @@
 Kotlin Multiplatform + Compose Multiplatform으로 만든 할 일(Task) 관리 앱입니다.
 서버 없이 앱 내장 Mock API로 동작하며, 설정 변경만으로 실서버로 전환할 수 있는 구조를 목표로 합니다.
 
-> 문서는 작업 진행에 따라 계속 채워집니다. 현재는 모든 화면이 ViewModel로 데이터 계층과 연결되어 앱 내장 Mock 서버로 동작합니다. Required 항목과 Release 빌드 설정까지 반영되어 있습니다.
+> 문서는 작업 진행에 따라 계속 채워집니다. 현재는 모든 화면이 ViewModel로 데이터 계층과 연결되어 앱 내장 Mock 서버로 동작합니다. Required 항목과 Release 빌드 설정, 로그인 세션 암호화 저장(Android Keystore)까지 반영되어 있습니다. 저장한 세션을 앱 시작 때 읽어 자동 로그인하는 기능은 아직 없습니다.
 
 ## 목차
 
@@ -56,9 +56,9 @@ flowchart LR
 | `presentation` | Compose 화면, ViewModel, 화면 상태(UiState) | `domain`                            |
 | `di`           | 각 계층의 구현체를 연결                         | 전체                                  |
 
-모든 계층은 `shared` 모듈의 `commonMain` 안에서 **패키지**로 분리합니다. `androidApp` 모듈은 Android 진입점만 가집니다.
+모든 계층은 `shared` 모듈의 `commonMain` 안에서 **패키지**로 분리합니다. Android에서만 동작하는 코드(Keystore 암호화, DB 생성)만 `shared`의 `androidMain`에 둡니다. `androidApp` 모듈은 Android 진입점만 가집니다.
 
-- `ActionFitApplication`: 의존성 컨테이너(`AppContainer`)를 앱 프로세스당 하나만 만듭니다. 빌드 설정(`BuildConfig.USE_MOCK`)에 따라 Mock 서버와 실서버 중 하나를 고릅니다.
+- `ActionFitApplication`: 의존성 컨테이너(`AppContainer`)를 앱 프로세스당 하나만 만듭니다. 빌드 설정(`BuildConfig.USE_MOCK`)에 따라 Mock 서버와 실서버 중 하나를 고릅니다. 로그인 세션은 Keystore로 암호화해 앱 DB에 저장하는 저장소(`encryptedSessionStorage`)를 넣습니다.
 - `MainActivity`: 화면(`App()`)을 띄웁니다.
 
 ```
@@ -76,7 +76,8 @@ shared/src/commonMain/
         dto/request/    보내는 본문 (~Request)
         dto/response/   받는 본문 (~Response)
         mapper/     DTO ↔ 도메인 변환, 실패 응답 → DomainError
-      session/      로그인 세션 보관
+      session/      로그인 세션 보관(메모리, 암호화 저장)
+      local/        앱 로컬 DB(Room)
       repository/   Repository 구현
       mock/         앱 내장 Mock 서버
     presentation/
@@ -93,6 +94,12 @@ shared/src/commonMain/
   composeResources/
     values/strings.xml   화면 문구
     drawable/            아이콘
+
+shared/src/androidMain/   Android 전용 구현
+  data/session/KeystoreSessionCipher.kt   Keystore AES-GCM 암호화
+  di/EncryptedSessionStorageFactory.kt    앱 DB와 암호화 세션 저장소 생성
+
+shared/schemas/            Room DB 구조(버전별 JSON)
 ```
 
 ### 도메인 계층
@@ -423,7 +430,10 @@ Repository부터 `ApiClient`까지는 Mock 모드와 실서버 모드가 같은 
 | `dto/request`, `dto/response`                 | API의 JSON 형식 그대로의 클래스. 상태·우선순위·날짜는 문자열로 받음                                                         |
 | `mapper/DtoMapper`, `mapper/ApiValues`        | DTO ↔ 도메인 모델 변환. 도메인 enum과 API 문자열(`todo`, `high` 등)의 대응표를 앱과 Mock 서버가 함께 사용                     |
 | `mapper/ErrorMapper`                          | 실패 응답 → `DomainError` 변환                                                                              |
-| `SessionStorage` / `InMemorySessionStorage`   | 로그인 세션(토큰, 만료 시각, 사용자) 보관. 현재는 메모리에만 보관해 앱을 종료하면 사라짐. 세션을 `StateFlow`로 내보내 로그인 여부(`isLoggedIn`)의 출처가 됨                                              |
+| `SessionStorage`                              | 로그인 세션(토큰, 만료 시각, 사용자) 보관소. 세션을 `StateFlow`로 내보내 로그인 여부(`isLoggedIn`)의 출처가 됨. 구현은 메모리 보관(`InMemorySessionStorage`, 테스트용)과 암호화 저장(`EncryptedSessionStorage`, 앱) 두 가지 |
+| `EncryptedSessionStorage`                     | 세션을 메모리에 두고, 저장·삭제할 때 세션 전체(JSON)를 암호화해 앱 DB에도 반영. 암호화와 DB 쓰기는 IO 스레드에서 함 |
+| `KeystoreSessionCipher` (androidMain)         | Android Keystore 안에 만든 AES-256 키로 AES-GCM 암호화. 키는 Keystore 밖으로 꺼낼 수 없음. 결과는 IV(12바이트) + 암호문 |
+| `AppDatabase`, `SessionDao`, `SessionEntity`  | 앱의 Room DB(`app.db`). `session` 테이블에 암호화한 세션 한 행만 둠 |
 | `AuthRepositoryImpl`, `TaskRepositoryImpl`    | 도메인의 Repository 인터페이스 구현. 요청을 만들어 `ApiClient`로 보내고, 응답을 도메인 모델로 바꿔 돌려줌. `TaskRepositoryImpl`은 생성·수정·상태 변경·삭제가 성공하면 `changes`로 알림                           |
 | `MockServer`                                  | 앱 내장 Mock 서버. Mock 엔진으로 받은 요청을 경로별로 나눠 처리하고, API 명세 형식의 JSON과 상태 코드로 응답함                       |
 | `MockAuthApi`, `MockTaskApi`, `MockSeedData` | Mock 서버의 인증 API, 할 일 API, 초기 데이터(부록 B 기반)                                                         |
@@ -681,6 +691,10 @@ Release APK는 서명 키로 서명해야 만들어집니다. 서명 키와 비�
 - 실서버 전환 프로퍼티(`-PuseMock`, `-PbaseUrl`)는 Release 빌드에도 똑같이 쓸 수 있습니다. 옵션이 없으면 Mock 모드입니다.
 - Debug와 Release는 서명 키가 달라서 서로 덮어 설치되지 않습니다. 기기에 다른 쪽이 설치되어 있으면 먼저 삭제합니다.
 
+### 저장된 데이터 확인
+
+앱을 실행한 채로 Android Studio의 **View → Tool Windows → App Inspection → Database Inspector**를 열면 앱 DB(`app.db`)를 볼 수 있습니다. 로그인하면 `session` 테이블에 암호화된 세션 한 행이 생기고(평문 토큰·이메일은 보이지 않음), 로그아웃하면 지워집니다.
+
 ### Mock 모드 (기본)
 
 옵션 없이 빌드하면 앱 내장 Mock 서버로 동작합니다. 서버나 네트워크가 필요 없습니다.
@@ -779,7 +793,12 @@ Release APK는 서명 키로 서명해야 만들어집니다. 서명 키와 비�
 | 응답의 모르는 필드는 무시 | 서버가 응답에 필드를 추가해도 앱이 깨지지 않게 하기 위함(`ignoreUnknownKeys`) |
 | DTO와 도메인 모델을 분리 | API 형식(문자열 상태 값, 문자열 날짜)과 앱 내부 모델(enum, `LocalDate`)을 나눠, API 형식이 바뀌어도 변환 코드만 고치면 되게 함. 받는 것은 `~Response`, 보내는 것은 `~Request`로 이름을 지어 방향을 구분 |
 | Service·DataSource 계층을 따로 두지 않음 | 데이터를 가져오는 곳이 API 하나뿐이라, Repository가 하는 일은 요청을 만들고 응답을 변환하는 것뿐임. 로컬 저장소처럼 두 번째 출처가 생겨 Repository가 둘 중 하나를 골라야 할 때 나눔 |
-| 세션 저장소를 인터페이스(`SessionStorage`)로 둠 | 과제 Required는 메모리 저장을 허용하므로 지금은 메모리 구현만 있음. 암호화 저장소로 바꿀 때 구현만 교체하면 되고 사용하는 쪽은 그대로 둠 |
+| 세션 저장소를 인터페이스(`SessionStorage`)로 둠 | 메모리 보관에서 암호화 저장으로 바꿀 때 `AppContainer`에 넣는 구현만 바꿨고, `ApiClient`·Repository·화면 이동 코드는 고치지 않음. 테스트는 메모리 구현을 그대로 씀 |
+| 토큰 암호화는 Keystore 키로 직접 AES-GCM 암호화 | 예전 표준이던 `EncryptedSharedPreferences`(androidx security-crypto)는 deprecated 됨. Keystore에 만든 키는 앱 밖으로 꺼낼 수 없으므로, 암호문이 담긴 DB 파일을 꺼내도 풀 수 없음. 안전성은 저장 위치가 아니라 키가 보장하므로 암호문은 DB에 둠 |
+| 토큰만이 아니라 세션 전체(토큰, 만료 시각, 이메일·이름 등)를 암호화 | 이메일·이름도 개인정보이므로 함께 가림. 한 덩어리로 암호화하면 테이블도 한 칸(`encrypted`)으로 단순해짐 |
+| 세션은 Room으로 저장하고, 앱 DB와 Mock 서버 DB를 나눔 | Mock 데이터도 Room에 저장할 예정이라 저장 도구를 하나로 통일하고, Database Inspector로 확인할 수 있게 함. Mock 서버는 앱 안의 원격 서버 역할이므로 앱의 세션과 같은 DB에 두지 않음 |
+| 세션 저장·삭제(`save`·`clear`)를 `suspend`로 바꿈 | DB 쓰기가 끝난 뒤 로그인이 끝나게 하고, 별도 코루틴 범위를 두지 않기 위함. 기존 호출부가 모두 `suspend` 함수 안이라 호출 코드는 바뀌지 않음 |
+| 세션을 디스크에 남기지 못해도 로그인·로그아웃은 막지 않음 | Keystore·DB 오류로 로그인 자체가 실패하면 앱을 쓸 수 없음. 이번 실행 동안은 메모리의 세션으로 동작하고, 다음 실행 때 자동 로그인이 안 되는 정도로 그침. 화면은 메모리 값으로 바로 바뀌고 디스크는 그 뒤에 반영함 |
 | 의존성 주입은 라이브러리 없이 직접 구성(`AppContainer`) | 만들 객체가 적고(세션 저장소, API 클라이언트, Repository 2개), Hilt는 KMP 공통 코드에서 쓸 수 없음. 라이브러리 설정 없이 생성자로 넘기는 것만으로 충분함 |
 | `AppContainer`는 `Application`에서 하나만 만듦 | `Activity`에서 만들면 화면 회전 때마다 새로 만들어져 로그인 세션과 Mock 서버 데이터가 사라짐. 에뮬레이터에서 로그인·할 일 생성 후 회전해도 유지되는 것을 확인함 |
 | Mock·실서버 전환은 Gradle 프로퍼티로 함 | 코드를 고치지 않고 빌드 명령만으로 전환할 수 있음. 과제 APK는 서버 없이 동작해야 하므로 기본값은 Mock. 실서버를 고르고 주소를 빠뜨리면 빌드를 실패시켜 잘못된 앱이 만들어지지 않게 함 |
