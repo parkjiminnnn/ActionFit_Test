@@ -101,7 +101,15 @@ class TaskListViewModel(
         loadJob?.cancel()
         val filter = _state.value.filter
         val query = TaskQuery(status = filter.status, sort = filter.sort, order = filter.order)
-        if (!silent) _state.update { it.copy(content = TaskListContent.Loading) }
+        val loadMoreBefore = (_state.value.content as? TaskListContent.Loaded)?.loadMore
+        if (silent) {
+            // 다시 받는 동안 맨 아래를 로딩으로 두어 다음 페이지를 요청하지 못하게 한다. 두 요청이 겹치면 다음 페이지가
+            // 새 첫 페이지 뒤에 잘못 붙거나, 조건을 바꿀 때 다시 받기 요청이 취소되지 않아 이전 조건의 목록이 덮어쓸 수 있다.
+            // 다 받으면 새 첫 페이지의 상태로 바뀌므로, 목록 끝에 있었다면 화면이 다시 다음 페이지를 요청한다.
+            updateLoaded { it.copy(loadMore = LoadMoreState.Loading) }
+        } else {
+            _state.update { it.copy(content = TaskListContent.Loading) }
+        }
         loadJob =
             viewModelScope.launch {
                 try {
@@ -109,8 +117,13 @@ class TaskListViewModel(
                     lastQuery = query
                     _state.update { it.copy(content = page.toContent()) }
                 } catch (e: DomainError) {
-                    _state.update {
-                        if (silent) it.copy(message = e.toMessageResource()) else it.copy(content = TaskListContent.Error(e.toMessageResource()))
+                    if (silent) {
+                        // 맨 아래를 원래대로 돌린다. 받던 다음 페이지를 이 요청이 취소했다면 다시 요청할 수 있게 한다.
+                        val restored = if (loadMoreBefore == LoadMoreState.Loading) LoadMoreState.HasMore else loadMoreBefore
+                        _state.update { it.copy(message = e.toMessageResource()) }
+                        if (restored != null) updateLoaded { it.copy(loadMore = restored) }
+                    } else {
+                        _state.update { it.copy(content = TaskListContent.Error(e.toMessageResource())) }
                     }
                 }
             }
