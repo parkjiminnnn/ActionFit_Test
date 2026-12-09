@@ -19,18 +19,26 @@ import io.ktor.client.engine.HttpClientEngine
 class AppContainer internal constructor(
     baseUrl: String,
     engine: HttpClientEngine? = null,
+    sessionStorage: SessionStorage = InMemorySessionStorage(),
 ) {
-    private val sessionStorage: SessionStorage = InMemorySessionStorage()
     private val apiClient = ApiClient(baseUrl, sessionStorage, engine)
 
     val authRepository: AuthRepository = AuthRepositoryImpl(apiClient, sessionStorage)
     val taskRepository: TaskRepository = TaskRepositoryImpl(apiClient)
 
     companion object {
-        /** 앱 내장 Mock 서버와 통신한다. 네트워크를 쓰지 않는다. */
-        fun mock(): AppContainer = AppContainer(MockServer.BASE_URL, MockServer().engine)
+        /**
+         * 앱 내장 Mock 서버와 통신한다. 네트워크를 쓰지 않는다.
+         *
+         * @param sessionStorage 앱은 암호화 저장소를 넣는다. 테스트는 기본값(메모리)을 쓴다.
+         */
+        fun mock(sessionStorage: SessionStorage = InMemorySessionStorage()): AppContainer =
+            AppContainer(MockServer.BASE_URL, MockServer().engine, sessionStorage)
 
         /** 실서버와 통신한다. [baseUrl]은 `/`로 끝나야 한다. 예: `https://api.example.com/api/v1/` */
-        fun real(baseUrl: String): AppContainer = AppContainer(baseUrl)
+        fun real(
+            baseUrl: String,
+            sessionStorage: SessionStorage = InMemorySessionStorage(),
+        ): AppContainer = AppContainer(baseUrl, sessionStorage = sessionStorage)
     }
 }

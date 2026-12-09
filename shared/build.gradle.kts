@@ -6,9 +6,15 @@ plugins {
     alias(libs.plugins.composeMultiplatform)
     alias(libs.plugins.composeCompiler)
     alias(libs.plugins.kotlinSerialization)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.androidxRoom)
 }
 
 kotlin {
+    compilerOptions {
+        // Room이 DB 생성 코드를 플랫폼별로 채우는 expect object(AppDatabaseConstructor)를 쓴다. 이 문법은 Beta라 경고를 끈다.
+        freeCompilerArgs.add("-Xexpect-actual-classes")
+    }
     android {
         namespace = "io.github.parkjiminnnn.actionfit_test.shared"
         compileSdk {
@@ -66,6 +72,7 @@ kotlin {
             implementation(libs.ktor.client.contentNegotiation)
             implementation(libs.ktor.serialization.kotlinxJson)
             implementation(libs.ktor.client.mock)
+            implementation(libs.androidx.room.runtime)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
@@ -79,4 +86,11 @@ kotlin {
 
 dependencies {
     androidRuntimeClasspath(libs.compose.uiTooling)
+    // Room이 DB·DAO 구현 코드를 컴파일할 때 만든다.
+    add("kspAndroid", libs.androidx.room.compiler)
+}
+
+room {
+    // DB 구조(스키마)를 버전별 JSON으로 남겨, 구조가 바뀔 때 무엇이 바뀌었는지 git으로 확인할 수 있게 한다.
+    schemaDirectory("$projectDir/schemas")
 }
