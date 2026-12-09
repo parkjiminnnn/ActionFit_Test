@@ -137,8 +137,14 @@ class TaskListViewModel(
     private fun applyChange(change: TaskChange) {
         val content = _state.value.content
         if (content !is TaskListContent.Loaded) {
-            // 빈 목록에 할 일이 추가되면 다시 받는다. 로딩·에러 중이면 그 결과를 따른다.
-            if (content == TaskListContent.Empty && change is TaskChange.Created) loadFirstPage(silent = true)
+            // 빈 목록에 들어올 할 일이 생기면(추가, 또는 수정되어 필터에 맞게 됨) 다시 받는다. 로딩·에러 중이면 그 결과를 따른다.
+            val entering =
+                when (change) {
+                    is TaskChange.Created -> matchesFilter(change.task)
+                    is TaskChange.Updated -> matchesFilter(change.task)
+                    is TaskChange.Deleted -> false
+                }
+            if (content == TaskListContent.Empty && entering) loadFirstPage(silent = true)
             return
         }
         if (change is TaskChange.Updated && keepsPosition(content.tasks, change.task)) {
@@ -161,15 +167,17 @@ class TaskListViewModel(
         tasks: List<Task>,
         updated: Task,
     ): Boolean {
-        val filter = _state.value.filter
         val before = tasks.find { it.id == updated.id } ?: return false
-        if (filter.status != null && updated.status != filter.status) return false
-        return when (filter.sort) {
+        if (!matchesFilter(updated)) return false
+        return when (_state.value.filter.sort) {
             TaskSort.CREATED_AT -> true
             TaskSort.DUE_DATE -> before.dueDate == updated.dueDate
             TaskSort.PRIORITY -> before.priority == updated.priority
         }
     }
+
+    /** 지금 상태 필터에 맞는지. 전체(null)면 항상 맞는다. */
+    private fun matchesFilter(task: Task): Boolean = _state.value.filter.status.let { it == null || task.status == it }
 
     private fun updateLoaded(transform: (TaskListContent.Loaded) -> TaskListContent.Loaded) =
         _state.update { state ->

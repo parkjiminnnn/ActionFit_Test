@@ -120,6 +120,23 @@ class TaskListViewModelTest {
             assertEquals(serverFirstPage.items.map { it.id }, after.tasks.map { it.id })
         }
 
+    @Test
+    fun 빈_목록에서_필터에_맞게_수정된_할_일이_생기면_다시_받는다() =
+        runTest {
+            val viewModel = loggedInViewModel()
+            viewModel.loaded()
+            // 할 일 상태를 모두 진행 중으로 바꿔 "할 일" 필터를 빈 목록으로 만든다.
+            val todos = container.taskRepository.getTasks(TaskQuery(status = TaskStatus.TODO, limit = 50)).items
+            todos.forEach { container.taskRepository.changeStatus(it.id, TaskStatus.DOING) }
+            viewModel.onStatusFilterSelect(TaskStatus.TODO)
+            viewModel.state.first { it.content == TaskListContent.Empty }
+
+            container.taskRepository.changeStatus(todos.first().id, TaskStatus.TODO)
+            val after = viewModel.loaded()
+
+            assertEquals(listOf(todos.first().id), after.tasks.map { it.id })
+        }
+
     private suspend fun TaskListViewModel.sortedByDueDate(): TaskListViewModel {
         onSortSelect(TaskSort.DUE_DATE)
         onOrderSelect(SortOrder.ASC)
