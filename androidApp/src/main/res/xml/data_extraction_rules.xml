@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Android 12 이상에서 백업·기기 이전에 넣을 데이터. DB(앱 DB의 암호화한 세션, Mock 서버 DB의 할 일·토큰)는 기기 밖으로 내보내지 않는다.
+    allowBackup="false"만으로는 Android 12 이상의 기기 간 이전을 막지 못하므로 따로 제외한다.
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="database" path="." />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="database" path="." />
+    </device-transfer>
+</data-extraction-rules>

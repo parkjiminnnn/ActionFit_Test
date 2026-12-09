@@ -4,9 +4,11 @@
     <!-- 실서버 모드(useMock=false)에서 필요. Mock 서버는 네트워크를 쓰지 않는다. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- 백업·기기 이전에 앱 데이터를 넣지 않는다. allowBackup은 Android 11 이하, dataExtractionRules는 Android 12 이상에 적용된다. -->
     <application
         android:name=".ActionFitApplication"
-        android:allowBackup="true"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"

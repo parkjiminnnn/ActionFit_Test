@@ -762,7 +762,7 @@ Mock 모드에서는 Mock 서버 DB(`mock_server.db`)도 함께 보입니다. `u
 | `admin@actionfit.test` | `admin1234` | 관리자 | admin | 없음     |
 
 - 계정과 할 일 5개는 과제 부록 B의 더미 데이터이고, 페이지네이션을 확인할 수 있도록 할 일을 추가로 넣었습니다(`MockSeedData`).
-- 데이터는 기기의 Mock 서버 DB에 저장되어, 앱을 완전히 종료했다가 다시 켜도 남습니다. 초기 데이터로 되돌리려면 앱 데이터를 지우거나 앱을 다시 설치합니다.
+- 데이터는 기기의 Mock 서버 DB에 저장되어, 앱을 완전히 종료했다가 다시 켜도 남습니다. 초기 데이터로 되돌리려면 앱 데이터를 지우거나 앱을 다시 설치합니다. DB는 Android 백업·기기 이전에 넣지 않으므로, 다시 설치하면 처음 상태로 시작합니다.
 
 ### 실서버로 전환
 
@@ -858,6 +858,7 @@ Mock 모드에서는 Mock 서버 DB(`mock_server.db`)도 함께 보입니다. `u
 | Keystore 키로 세션 전체를 직접 AES-GCM 암호화                          | `EncryptedSharedPreferences`는 deprecated. Keystore 키는 기기 밖으로 꺼낼 수 없어 DB 파일이 유출돼도 풀 수 없음. 토큰뿐 아니라 이메일·이름도 함께 가림 |
 | 세션은 Room에 저장하고, 앱 DB와 Mock 서버 DB를 나눔                       | Mock 데이터와 저장 도구를 통일하고 Database Inspector로 확인할 수 있음. Mock 서버는 원격 서버 역할이라 DB를 나눔                                 |
 | 디스크 저장에 실패해도 로그인·로그아웃은 유지                                  | 저장 오류 때문에 앱을 못 쓰게 되지 않도록, 이번 실행은 메모리 세션으로 동작함                                                                  |
+| DB를 Android 백업·기기 이전에서 제외(`allowBackup="false"`, `dataExtractionRules`) | Mock 서버 DB의 평문 토큰·할 일이 기기 밖으로 복사되지 않게 함. 암호화한 세션은 키(Keystore)가 따라가지 않아 다른 기기에 복원돼도 풀 수 없음. `allowBackup`만으로는 Android 12 이상의 기기 간 이전을 막지 못해 규칙을 따로 둠 |
 | DB 반영은 저장소가 가진 범위에서 잠금(`Mutex`)으로 하나씩 실행하고, 그 시점의 메모리 값을 씀 | 화면의 `viewModelScope`에서 하면 로그인·로그아웃 직후 화면이 닫히며 취소될 수 있음. 저장·삭제가 겹쳐 순서가 바뀌어도 DB가 마지막 메모리 상태와 같아짐                 |
 
 ### 화면 상태
