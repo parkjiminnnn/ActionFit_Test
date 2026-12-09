@@ -31,3 +31,6 @@ google-services.json
 
 # Android Profiling
 *.hprof
+
+# Release 서명 정보 (비밀번호 포함)
+keystore.properties

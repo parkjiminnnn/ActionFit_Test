@@ -1,4 +1,5 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.androidApplication)
@@ -10,6 +11,14 @@ kotlin {
         jvmTarget = JvmTarget.JVM_11
     }
 }
+// Release 서명 정보. 서명 키와 비밀번호는 git에 올리지 않고 프로젝트 루트의 keystore.properties(git 제외)에서 읽는다.
+val releaseSigning: Properties? =
+    providers
+        .fileContents(rootProject.layout.projectDirectory.file("keystore.properties"))
+        .asText
+        .orNull
+        ?.let { text -> Properties().apply { load(text.reader()) } }
+
 dependencies {
     implementation(project(":shared"))
 
@@ -55,6 +64,16 @@ android {
         buildConfigField("boolean", "USE_MOCK", useMock.toString())
         buildConfigField("String", "BASE_URL", "\"${baseUrl.orEmpty()}\"")
     }
+    signingConfigs {
+        releaseSigning?.let { props ->
+            create("release") {
+                storeFile = rootProject.file(props.getProperty("storeFile"))
+                storePassword = props.getProperty("storePassword")
+                keyAlias = props.getProperty("keyAlias")
+                keyPassword = props.getProperty("keyPassword")
+            }
+        }
+    }
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
@@ -62,6 +81,8 @@ android {
     }
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release")
+            // 코드 축소는 끈다. 켜면 직렬화·Ktor 등이 쓰는 클래스가 지워지지 않도록 keep 규칙을 확인해야 한다.
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -76,5 +97,13 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+}
+
+// 서명 정보 없이 Release APK를 만들지 않는다. 서명하지 않은 APK는 기기에 설치할 수 없다.
+tasks.matching { it.name == "packageRelease" }.configureEach {
+    val signed = releaseSigning != null
+    doFirst {
+        check(signed) { "Release 빌드에는 프로젝트 루트의 keystore.properties가 필요합니다. README의 Release 빌드 방법을 참고하세요." }
     }
 }
