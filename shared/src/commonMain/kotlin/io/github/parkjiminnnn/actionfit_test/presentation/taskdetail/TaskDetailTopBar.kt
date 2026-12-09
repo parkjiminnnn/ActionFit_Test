@@ -22,20 +22,22 @@ import org.jetbrains.compose.resources.stringResource
  * 상세 화면 상단 바. 뒤로 가기와 수정·삭제 버튼을 둔다.
  *
  * @param showActions 할 일을 불러온 뒤에만 수정·삭제 버튼을 보여준다.
- * @param actionsEnabled 삭제 요청 중에는 수정·삭제·뒤로 가기를 누르지 못하게 막는다.
+ * @param actionsEnabled 삭제 요청 중에는 수정·삭제를 다시 누르지 못하게 막는다.
+ * @param backEnabled 삭제 요청 중에만 false. 할 일을 불러오지 못한 상태(로딩·에러·없음)에서도 뒤로 갈 수 있어야 하므로 [actionsEnabled]와 따로 받는다.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun TaskDetailTopBar(
     showActions: Boolean,
     actionsEnabled: Boolean,
+    backEnabled: Boolean,
     onBack: () -> Unit,
     onEditClick: () -> Unit,
     onDeleteClick: () -> Unit,
 ) {
     TopAppBar(
         title = { Text(stringResource(Res.string.title_task_detail)) },
-        navigationIcon = { BackButton(onClick = onBack, enabled = actionsEnabled) },
+        navigationIcon = { BackButton(onClick = onBack, enabled = backEnabled) },
         actions = {
             if (showActions) {
                 IconButton(onClick = onEditClick, enabled = actionsEnabled) {
@@ -62,6 +64,7 @@ private fun TaskDetailTopBarPreview() {
         TaskDetailTopBar(
             showActions = true,
             actionsEnabled = true,
+            backEnabled = true,
             onBack = {},
             onEditClick = {},
             onDeleteClick = {},

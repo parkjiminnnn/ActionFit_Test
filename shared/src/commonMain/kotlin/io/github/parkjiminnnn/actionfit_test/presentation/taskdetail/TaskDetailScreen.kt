@@ -69,6 +69,7 @@ fun TaskDetailScreen(
             TaskDetailTopBar(
                 showActions = loaded != null,
                 actionsEnabled = loaded?.isDeleting == false,
+                backEnabled = loaded?.isDeleting != true,
                 onBack = onBack,
                 onEditClick = onEditClick,
                 onDeleteClick = { showDeleteDialog = true },
