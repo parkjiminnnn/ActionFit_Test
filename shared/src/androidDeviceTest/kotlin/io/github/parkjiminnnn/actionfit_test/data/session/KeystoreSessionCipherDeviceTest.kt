@@ -6,6 +6,7 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 
 /** Android Keystore는 기기(에뮬레이터)에서만 동작하므로 기기 테스트로 확인한다. */
@@ -34,5 +35,17 @@ class KeystoreSessionCipherDeviceTest {
                 .doFinal(encrypted, 12, encrypted.size - 12)
 
         assertContentEquals(plain, decrypted)
+    }
+
+    @Test
+    fun 암호화한_값을_복호화하면_원래_값이_나온다() {
+        assertContentEquals(plain, cipher.decrypt(cipher.encrypt(plain)))
+    }
+
+    @Test
+    fun 손상된_값은_복호화하지_못한다() {
+        val tampered = cipher.encrypt(plain).also { it[it.lastIndex] = (it.last() + 1).toByte() }
+
+        assertFailsWith<Exception> { cipher.decrypt(tampered) }
     }
 }

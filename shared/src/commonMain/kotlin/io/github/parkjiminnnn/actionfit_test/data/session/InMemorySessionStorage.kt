@@ -15,6 +15,8 @@ class InMemorySessionStorage : SessionStorage {
     private val _session = MutableStateFlow<AuthSession?>(null)
     override val session: StateFlow<AuthSession?> = _session.asStateFlow()
 
+    override suspend fun restore(): AuthSession? = _session.value
+
     override suspend fun save(session: AuthSession) {
         _session.value = session
     }
