@@ -449,6 +449,7 @@ Repository부터 `ApiClient`까지는 Mock 모드와 실서버 모드가 같은 
 | `AuthRepositoryImpl`, `TaskRepositoryImpl`   | 도메인의 Repository 인터페이스 구현. 요청을 만들어 `ApiClient`로 보내고, 응답을 도메인 모델로 바꿔 돌려줌. `TaskRepositoryImpl`은 생성·수정·상태 변경·삭제가 성공하면 `changes`로 알림                                                         |
 | `MockServer`                                 | 앱 내장 Mock 서버. Mock 엔진으로 받은 요청을 경로별로 나눠 처리하고, API 명세 형식의 JSON과 상태 코드로 응답함                                                                                                                 |
 | `MockAuthApi`, `MockTaskApi`, `MockSeedData` | Mock 서버의 인증 API, 할 일 API, 초기 데이터(부록 B 기반)                                                                                                                                                |
+| `MockStore` / `InMemoryMockStore`           | Mock 서버가 사용자·할 일·발급한 토큰을 읽고 쓰는 곳(실서버의 DB 역할). 필터·정렬·검증은 Mock API가 하고, 저장소는 읽고 쓰기만 함. 메모리 구현은 초기 데이터로 시작함 |
 | `AppContainer`                               | 위 객체들을 만들어 연결함. `mock()`은 Mock 서버, `real(baseUrl)`은 실서버와 통신하는 컨테이너를 만듦                                                                                                                   |
 
 #### 실패 처리
