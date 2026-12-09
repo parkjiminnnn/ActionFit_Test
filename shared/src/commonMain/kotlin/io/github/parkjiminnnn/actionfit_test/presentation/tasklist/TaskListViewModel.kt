@@ -141,14 +141,33 @@ class TaskListViewModel(
             if (content == TaskListContent.Empty && change is TaskChange.Created) loadFirstPage(silent = true)
             return
         }
-        val status = _state.value.filter.status
-        if (change is TaskChange.Updated && (status == null || change.task.status == status)) {
-            // 목록 개수가 그대로이므로 같은 자리에서 바꾼다.
+        if (change is TaskChange.Updated && keepsPosition(content.tasks, change.task)) {
+            // 목록 개수와 순서가 그대로이므로 같은 자리에서 바꾼다.
             updateLoaded { loaded -> loaded.copy(tasks = loaded.tasks.map { if (it.id == change.task.id) change.task else it }) }
         } else {
-            // 추가·삭제되거나 필터에서 빠지면 서버의 페이지 경계가 밀린다. 받은 목록에서 빼기만 하면 다음 페이지에서
-            // 할 일 하나를 건너뛰게 되므로, 첫 페이지부터 다시 받는다. 새 할 일이 들어갈 자리도 서버가 정한다.
+            // 추가·삭제되거나, 필터에서 빠지거나, 정렬 위치가 바뀌면 서버의 페이지 경계가 밀린다. 받은 목록만 고치면
+            // 다음 페이지에서 할 일 하나를 건너뛰게 되므로, 첫 페이지부터 다시 받는다. 들어갈 자리도 서버가 정한다.
             loadFirstPage(silent = true)
+        }
+    }
+
+    /**
+     * 수정된 할 일이 받은 목록의 같은 자리에 그대로 있는지.
+     *
+     * 목록에 있고, 상태 필터에 여전히 맞고, 지금 정렬 기준인 값이 바뀌지 않았어야 한다.
+     * 정렬 기준이 같은 할 일끼리는 서버가 생성일·id로 순서를 정하므로, 정렬 기준 값만 같으면 자리가 바뀌지 않는다.
+     */
+    private fun keepsPosition(
+        tasks: List<Task>,
+        updated: Task,
+    ): Boolean {
+        val filter = _state.value.filter
+        val before = tasks.find { it.id == updated.id } ?: return false
+        if (filter.status != null && updated.status != filter.status) return false
+        return when (filter.sort) {
+            TaskSort.CREATED_AT -> true
+            TaskSort.DUE_DATE -> before.dueDate == updated.dueDate
+            TaskSort.PRIORITY -> before.priority == updated.priority
         }
     }
 

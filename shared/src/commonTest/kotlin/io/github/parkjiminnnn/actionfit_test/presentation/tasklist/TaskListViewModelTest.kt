@@ -1,7 +1,10 @@
 package io.github.parkjiminnnn.actionfit_test.presentation.tasklist
 
 import io.github.parkjiminnnn.actionfit_test.di.AppContainer
+import io.github.parkjiminnnn.actionfit_test.domain.model.SortOrder
 import io.github.parkjiminnnn.actionfit_test.domain.model.TaskForm
+import io.github.parkjiminnnn.actionfit_test.domain.model.TaskQuery
+import io.github.parkjiminnnn.actionfit_test.domain.model.TaskSort
 import io.github.parkjiminnnn.actionfit_test.domain.model.TaskStatus
 import io.github.parkjiminnnn.actionfit_test.domain.usecase.ToggleTaskStatusUseCase
 import kotlinx.coroutines.Dispatchers
@@ -12,6 +15,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.datetime.LocalDate
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -89,6 +93,39 @@ class TaskListViewModelTest {
 
             assertTrue(after.tasks.all { it.status == TaskStatus.TODO })
         }
+
+    @Test
+    fun 정렬_기준인_값이_그대로면_같은_자리에서_바뀐다() =
+        runTest {
+            val viewModel = loggedInViewModel().sortedByDueDate()
+            val first = viewModel.loaded().tasks.first()
+
+            viewModel.onTaskStatusClick(first)
+            val updated = viewModel.loaded { it.tasks.first().status == first.status.next() }
+
+            assertEquals(first.id, updated.tasks.first().id)
+        }
+
+    @Test
+    fun 정렬_기준인_값을_바꾸면_첫_페이지부터_다시_받아_서버_순서를_따른다() =
+        runTest {
+            val viewModel = loggedInViewModel().sortedByDueDate()
+            val first = viewModel.loaded().tasks.first()
+
+            // 마감일을 가장 늦게 바꾸면 서버 순서에서는 첫 페이지 밖으로 밀려난다.
+            container.taskRepository.updateTask(first.id, TaskForm.from(first).copy(dueDate = LocalDate(2027, 12, 31)))
+            val after = viewModel.loaded { list -> list.tasks.none { it.id == first.id } }
+
+            val serverFirstPage = container.taskRepository.getTasks(TaskQuery(sort = TaskSort.DUE_DATE, order = SortOrder.ASC))
+            assertEquals(serverFirstPage.items.map { it.id }, after.tasks.map { it.id })
+        }
+
+    private suspend fun TaskListViewModel.sortedByDueDate(): TaskListViewModel {
+        onSortSelect(TaskSort.DUE_DATE)
+        onOrderSelect(SortOrder.ASC)
+        state.first { it.filter.sort == TaskSort.DUE_DATE && it.filter.order == SortOrder.ASC && it.content is TaskListContent.Loaded }
+        return this
+    }
 
     @Test
     fun 다른_화면에서_추가하거나_삭제하면_목록에_반영된다() =
