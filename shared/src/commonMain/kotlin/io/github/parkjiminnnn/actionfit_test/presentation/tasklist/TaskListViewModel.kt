@@ -91,25 +91,36 @@ class TaskListViewModel(
         loadFirstPage()
     }
 
+    /** 첫 페이지부터 받는다. 받는 동안 화면 전체를 로딩으로, 실패하면 화면 전체를 에러로 보여준다. */
+    private fun loadFirstPage() {
+        _state.update { it.copy(content = TaskListContent.Loading) }
+        requestFirstPage(
+            onError = { e -> _state.update { it.copy(content = TaskListContent.Error(e.toMessageResource())) } },
+        )
+    }
+
     /**
-     * 첫 페이지부터 다시 받는다.
-     *
-     * @param silent true면 받는 동안 지금 목록을 그대로 보여준다(다른 화면에서 할 일을 추가한 뒤 등).
-     *   실패하면 목록은 두고 스낵바로만 알린다.
+     * 다른 화면에서 할 일이 바뀐 뒤 첫 페이지부터 조용히 다시 받는다.
+     * 받는 동안 지금 목록을 그대로 보여주고, 실패하면 목록은 두고 스낵바로만 알린다.
      */
-    private fun loadFirstPage(silent: Boolean = false) {
-        loadJob?.cancel()
-        val filter = _state.value.filter
-        val query = TaskQuery(status = filter.status, sort = filter.sort, order = filter.order)
+    private fun reloadFirstPage() {
         val loadMoreBefore = (_state.value.content as? TaskListContent.Loaded)?.loadMore
-        if (silent) {
-            // 다시 받는 동안 맨 아래를 로딩으로 두어 다음 페이지를 요청하지 못하게 한다. 두 요청이 겹치면 다음 페이지가
-            // 새 첫 페이지 뒤에 잘못 붙거나, 조건을 바꿀 때 다시 받기 요청이 취소되지 않아 이전 조건의 목록이 덮어쓸 수 있다.
-            // 다 받으면 새 첫 페이지의 상태로 바뀌므로, 목록 끝에 있었다면 화면이 다시 다음 페이지를 요청한다.
-            updateLoaded { it.copy(loadMore = LoadMoreState.Loading) }
-        } else {
-            _state.update { it.copy(content = TaskListContent.Loading) }
-        }
+        // 받는 동안 맨 아래를 로딩으로 두어 다음 페이지 요청이 겹치지 않게 한다. 진행 중인 요청은 [loadJob] 하나만 기억하므로,
+        // 겹치면 이 요청을 잊어버려 조건을 바꿔도 취소되지 않고 이전 조건의 목록이 나중에 화면을 덮어쓴다.
+        // 다 받으면 새 첫 페이지의 상태로 바뀌므로, 목록 끝에 있었다면 화면이 그때 다음 페이지를 요청한다.
+        updateLoaded { it.copy(loadMore = LoadMoreState.Loading) }
+        requestFirstPage(
+            onError = { e ->
+                _state.update { it.copy(message = e.toMessageResource()) }
+                restoreLoadMore(loadMoreBefore)
+            },
+        )
+    }
+
+    /** 진행 중인 목록 요청을 취소하고 지금 조건의 첫 페이지를 요청한다. 받으면 목록을 바꾸고, 실패하면 [onError]에 맡긴다. */
+    private fun requestFirstPage(onError: (DomainError) -> Unit) {
+        loadJob?.cancel()
+        val query = _state.value.filter.toQuery()
         loadJob =
             viewModelScope.launch {
                 try {
@@ -117,16 +128,18 @@ class TaskListViewModel(
                     lastQuery = query
                     _state.update { it.copy(content = page.toContent()) }
                 } catch (e: DomainError) {
-                    if (silent) {
-                        // 맨 아래를 원래대로 돌린다. 받던 다음 페이지를 이 요청이 취소했다면 다시 요청할 수 있게 한다.
-                        val restored = if (loadMoreBefore == LoadMoreState.Loading) LoadMoreState.HasMore else loadMoreBefore
-                        _state.update { it.copy(message = e.toMessageResource()) }
-                        if (restored != null) updateLoaded { it.copy(loadMore = restored) }
-                    } else {
-                        _state.update { it.copy(content = TaskListContent.Error(e.toMessageResource())) }
-                    }
+                    onError(e)
                 }
             }
+    }
+
+    /**
+     * 조용히 다시 받기가 실패했을 때 맨 아래를 다시 받기 전 상태로 돌린다.
+     * 받던 다음 페이지(Loading)를 다시 받기가 취소했다면, 로딩에 멈추지 않도록 다시 요청할 수 있게(HasMore) 한다.
+     */
+    private fun restoreLoadMore(before: LoadMoreState?) {
+        val restored = if (before == LoadMoreState.Loading) LoadMoreState.HasMore else before ?: return
+        updateLoaded { it.copy(loadMore = restored) }
     }
 
     private fun loadNextPage() {
@@ -147,28 +160,42 @@ class TaskListViewModel(
             }
     }
 
+    /** 다른 화면에서 바뀐 할 일을 목록에 반영한다. */
     private fun applyChange(change: TaskChange) {
-        val content = _state.value.content
-        if (content !is TaskListContent.Loaded) {
-            // 빈 목록에 들어올 할 일이 생기면(추가, 또는 수정되어 필터에 맞게 됨) 다시 받는다. 로딩·에러 중이면 그 결과를 따른다.
-            val entering =
-                when (change) {
-                    is TaskChange.Created -> matchesFilter(change.task)
-                    is TaskChange.Updated -> matchesFilter(change.task)
-                    is TaskChange.Deleted -> false
-                }
-            if (content == TaskListContent.Empty && entering) loadFirstPage(silent = true)
-            return
-        }
-        if (change is TaskChange.Updated && keepsPosition(content.tasks, change.task)) {
-            // 목록 개수와 순서가 그대로이므로 같은 자리에서 바꾼다.
-            updateLoaded { loaded -> loaded.copy(tasks = loaded.tasks.map { if (it.id == change.task.id) change.task else it }) }
-        } else {
-            // 추가·삭제되거나, 필터에서 빠지거나, 정렬 위치가 바뀌면 서버의 페이지 경계가 밀린다. 받은 목록만 고치면
-            // 다음 페이지에서 할 일 하나를 건너뛰게 되므로, 첫 페이지부터 다시 받는다. 들어갈 자리도 서버가 정한다.
-            loadFirstPage(silent = true)
+        when (val content = _state.value.content) {
+            is TaskListContent.Loaded -> applyChangeToList(content.tasks, change)
+            TaskListContent.Empty -> if (entersList(change)) reloadFirstPage()
+            // 로딩·에러 중이면 진행 중인 요청이나 재시도 결과를 따른다.
+            TaskListContent.Loading, is TaskListContent.Error -> Unit
         }
     }
+
+    /**
+     * 받은 목록에 반영한다. 같은 자리에 그대로 있는 수정만 바로 바꾸고, 나머지는 첫 페이지부터 다시 받는다.
+     *
+     * 추가·삭제되거나, 필터에서 빠지거나, 정렬 위치가 바뀌면 서버의 페이지 경계가 밀린다. 받은 목록만 고치면
+     * 다음 페이지에서 할 일 하나를 건너뛰게 되고, 새로 들어갈 자리도 서버만 안다.
+     */
+    private fun applyChangeToList(
+        tasks: List<Task>,
+        change: TaskChange,
+    ) {
+        if (change is TaskChange.Updated && keepsPosition(tasks, change.task)) {
+            replaceTask(change.task)
+        } else {
+            reloadFirstPage()
+        }
+    }
+
+    /** 빈 목록에 들어올 할 일인지. 추가됐거나 수정되어 지금 상태 필터에 맞게 된 할 일이다. */
+    private fun entersList(change: TaskChange): Boolean =
+        when (change) {
+            is TaskChange.Created -> matchesFilter(change.task)
+            is TaskChange.Updated -> matchesFilter(change.task)
+            is TaskChange.Deleted -> false
+        }
+
+    private fun replaceTask(task: Task) = updateLoaded { loaded -> loaded.copy(tasks = loaded.tasks.map { if (it.id == task.id) task else it }) }
 
     /**
      * 수정된 할 일이 받은 목록의 같은 자리에 그대로 있는지.
@@ -197,6 +224,8 @@ class TaskListViewModel(
             val content = state.content as? TaskListContent.Loaded ?: return@update state
             state.copy(content = transform(content))
         }
+
+    private fun TaskFilter.toQuery() = TaskQuery(status = status, sort = sort, order = order)
 
     private fun Page<Task>.toContent(): TaskListContent =
         if (items.isEmpty()) TaskListContent.Empty else TaskListContent.Loaded(items, loadMoreState())
