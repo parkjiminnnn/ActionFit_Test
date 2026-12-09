@@ -450,6 +450,7 @@ Repository부터 `ApiClient`까지는 Mock 모드와 실서버 모드가 같은 
 | `MockServer`                                 | 앱 내장 Mock 서버. Mock 엔진으로 받은 요청을 경로별로 나눠 처리하고, API 명세 형식의 JSON과 상태 코드로 응답함                                                                                                                 |
 | `MockAuthApi`, `MockTaskApi`, `MockSeedData` | Mock 서버의 인증 API, 할 일 API, 초기 데이터(부록 B 기반)                                                                                                                                                |
 | `MockStore` / `InMemoryMockStore`           | Mock 서버가 사용자·할 일·발급한 토큰을 읽고 쓰는 곳(실서버의 DB 역할). 필터·정렬·검증은 Mock API가 하고, 저장소는 읽고 쓰기만 함. 메모리 구현은 초기 데이터로 시작함 |
+| `RoomMockStore`, `MockDatabase`, `MockDao`   | Mock 서버 데이터를 Room DB(`mock_server.db`)의 `users`·`tasks`·`tokens` 테이블에 저장. 사용자 테이블이 비어 있을 때(처음 실행)만 초기 데이터를 넣음. 할 일 번호는 자동 증가라 지운 id를 다시 쓰지 않음 |
 | `AppContainer`                               | 위 객체들을 만들어 연결함. `mock()`은 Mock 서버, `real(baseUrl)`은 실서버와 통신하는 컨테이너를 만듦                                                                                                                   |
 
 #### 실패 처리
