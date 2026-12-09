@@ -3,7 +3,7 @@
 Kotlin Multiplatform + Compose Multiplatform으로 만든 할 일(Task) 관리 앱입니다.
 서버 없이 앱 내장 Mock API로 동작하며, 설정 변경만으로 실서버로 전환할 수 있는 구조를 목표로 합니다.
 
-> 문서는 작업 진행에 따라 계속 채워집니다. 현재는 모든 화면이 ViewModel로 데이터 계층과 연결되어 앱 내장 Mock 서버로 동작합니다. Release APK는 아직 반영하지 않았습니다.
+> 문서는 작업 진행에 따라 계속 채워집니다. 현재는 모든 화면이 ViewModel로 데이터 계층과 연결되어 앱 내장 Mock 서버로 동작합니다. Required 항목과 Release 빌드 설정까지 반영되어 있습니다.
 
 ## 목차
 
@@ -652,8 +652,33 @@ Repository부터 `ApiClient`까지는 Mock 모드와 실서버 모드가 같은 
 | 연결된 기기·에뮬레이터에 설치   | `./gradlew :androidApp:installDebug`      |
 | 테스트 (PC의 JVM)      | `./gradlew :shared:testAndroidHostTest`   |
 | 테스트 (기기·에뮬레이터)     | `./gradlew :shared:connectedAndroidDeviceTest` |
+| Android 앱 (Release) | `./gradlew :androidApp:assembleRelease` (아래 서명 설정 필요) |
 
-> Release 빌드 방법은 해당 작업 시 추가합니다.
+### Release 빌드
+
+Release APK는 서명 키로 서명해야 만들어집니다. 서명 키와 비밀번호는 저장소에 올리지 않으므로, 빌드하는 사람이 직접 준비합니다.
+
+1. 프로젝트 루트에서 서명 키를 만듭니다. 비밀번호를 두 번 묻습니다.
+
+   ```bash
+   keytool -genkeypair -v -keystore release.jks -alias actionfit -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=ActionFit Test"
+   ```
+
+2. 프로젝트 루트에 `keystore.properties`를 만듭니다.
+
+   ```text
+   storeFile=release.jks
+   storePassword=<1번에서 정한 비밀번호>
+   keyAlias=actionfit
+   keyPassword=<1번에서 정한 비밀번호>
+   ```
+
+3. `./gradlew :androidApp:assembleRelease`를 실행합니다. APK는 `androidApp/build/outputs/apk/release/androidApp-release.apk`에 만들어집니다.
+
+- `release.jks`와 `keystore.properties`는 `.gitignore`로 저장소에서 제외됩니다.
+- `keystore.properties`가 없으면 Release 빌드는 서명 정보가 필요하다는 메시지와 함께 실패합니다. 서명하지 않은 APK는 기기에 설치할 수 없기 때문입니다. Debug 빌드에는 영향이 없습니다.
+- 실서버 전환 프로퍼티(`-PuseMock`, `-PbaseUrl`)는 Release 빌드에도 똑같이 쓸 수 있습니다. 옵션이 없으면 Mock 모드입니다.
+- Debug와 Release는 서명 키가 달라서 서로 덮어 설치되지 않습니다. 기기에 다른 쪽이 설치되어 있으면 먼저 삭제합니다.
 
 ### Mock 모드 (기본)
 
@@ -701,7 +726,7 @@ Repository부터 `ApiClient`까지는 Mock 모드와 실서버 모드가 같은 
 - [x] 목록에서 빠른 상태 변경
 - [x] API 명세 기반 연동 계층 + 앱 내장 Mock
 - [x] 화면 / 상태관리 / 데이터 계층 분리
-- [ ] Release APK
+- [x] Release APK
 
 ### Advanced
 
@@ -757,6 +782,8 @@ Repository부터 `ApiClient`까지는 Mock 모드와 실서버 모드가 같은 
 | 의존성 주입은 라이브러리 없이 직접 구성(`AppContainer`) | 만들 객체가 적고(세션 저장소, API 클라이언트, Repository 2개), Hilt는 KMP 공통 코드에서 쓸 수 없음. 라이브러리 설정 없이 생성자로 넘기는 것만으로 충분함 |
 | `AppContainer`는 `Application`에서 하나만 만듦 | `Activity`에서 만들면 화면 회전 때마다 새로 만들어져 로그인 세션과 Mock 서버 데이터가 사라짐. 에뮬레이터에서 로그인·할 일 생성 후 회전해도 유지되는 것을 확인함 |
 | Mock·실서버 전환은 Gradle 프로퍼티로 함 | 코드를 고치지 않고 빌드 명령만으로 전환할 수 있음. 과제 APK는 서버 없이 동작해야 하므로 기본값은 Mock. 실서버를 고르고 주소를 빠뜨리면 빌드를 실패시켜 잘못된 앱이 만들어지지 않게 함 |
+| Release 서명 정보는 git에서 제외한 `keystore.properties`에서 읽음 | 서명 키와 비밀번호가 공개 저장소에 올라가면 누구나 같은 서명으로 앱을 만들 수 있음. 정보가 없으면 Release 빌드를 실패시켜, 설치할 수 없는 서명 없는 APK가 만들어지지 않게 함 |
+| Release 빌드에서 코드 축소(R8)를 켜지 않음 | 켜면 kotlinx-serialization, Ktor 등 리플렉션·코드 생성에 기대는 클래스가 지워지지 않도록 keep 규칙을 확인하고 Release 빌드로 모든 화면을 다시 검증해야 함. 마감 안에서 동작 안정성을 우선함. APK 크기는 약 12MB |
 | `MockServer`는 `object`가 아닌 `class` | 테스트마다 새 인스턴스를 만들어 다른 테스트가 바꾼 데이터에 영향받지 않게 하기 위함. 앱에서는 `AppContainer`가 하나만 만듦 |
 | 로그아웃은 앱이 보관한 토큰만 지움 | 명세에 로그아웃 API가 없음. Mock 서버의 토큰은 1시간 뒤 만료됨 |
 | 로그인·로그아웃·토큰 만료 시 화면 이동은 로그인 여부(`isLoggedIn`)를 보고 한 곳에서 정함 | 각 ViewModel이 성공·만료 시 이동을 직접 하면 토큰 만료 처리를 모든 화면의 모든 요청마다 넣어야 함. 세션을 지우면 로그인 화면으로 가도록 한 곳에서만 처리해, 새 화면이 생겨도 따로 처리할 필요가 없음 |
