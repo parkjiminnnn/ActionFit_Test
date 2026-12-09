@@ -4,7 +4,7 @@ Kotlin Multiplatform + Compose Multiplatform으로 만든 할 일(Task) 관리 �
 서버 없이 앱 내장 Mock API로 동작하며, 설정 변경만으로 실서버로 전환할 수 있는 구조를 목표로 합니다.
 
 > 문서는 작업 진행에 따라 계속 채워집니다. 현재는 모든 화면이 ViewModel로 데이터 계층과 연결되어 앱 내장 Mock 서버로 동작합니다. Required 항목과
-> Release 빌드 설정, 로그인 세션 암호화 저장(Android Keystore), Mock 서버 데이터의 로컬 저장(Room)까지 반영되어 있습니다. 저장한 세션을 앱 시작 때 읽어 자동 로그인하는 기능은 아직 없습니다.
+> Release 빌드 설정, 로그인 세션 암호화 저장(Android Keystore), Mock 서버 데이터의 로컬 저장(Room), 앱을 다시 켰을 때 저장한 세션으로 자동 로그인까지 반영되어 있습니다.
 
 ## 목차
 
@@ -87,7 +87,7 @@ shared/src/commonMain/
         local/      Mock 서버 DB(Room)
     presentation/
       theme/        색상, 테마
-      navigation/   화면 경로, 화면 이동
+      navigation/   화면 경로, 화면 이동, 첫 화면 결정
       component/    공통 UI 컴포넌트
       login/        로그인 화면, ViewModel, 화면 상태, 화면 전용 컴포넌트
       tasklist/     할 일 목록 화면, ViewModel, 화면 상태, 화면 전용 컴포넌트
@@ -219,6 +219,7 @@ shared/schemas/            Room DB 구조(버전별 JSON)
 ```kotlin
 interface AuthRepository {
     suspend fun login(email: String, password: String): AuthSession
+    suspend fun restoreSession(): Boolean   // 앱 시작 때 저장된 세션 복원. 없거나 만료면 지우고 false
     suspend fun logout()
     suspend fun currentUser(): User
     val isLoggedIn: Flow<Boolean>      // 로그인·로그아웃·토큰 만료 시 바뀜
@@ -261,6 +262,7 @@ interface TaskRepository {
 
 | 상황           | 화면 기록(back stack) 처리                                         |
 |--------------|--------------------------------------------------------------|
+| 앱 시작        | 저장된 세션이 유효하면 목록, 없거나 만료면 로그인 화면에서 시작. 확인하는 동안은 빈 화면 |
 | 로그인 성공       | 로그인 화면을 기록에서 제거 → 목록에서 뒤로 가기 시 앱 종료                          |
 | 로그아웃 / 토큰 만료 | 쌓인 화면을 모두 제거하고 로그인 화면만 남김                                    |
 | 저장 / 삭제 성공   | 이전 화면으로 돌아감. 결과는 넘기지 않고, 목록·상세가 `TaskRepository.changes`로 반영 |
@@ -287,6 +289,7 @@ flowchart LR
 
 | ViewModel             | 하는 일                                                           |
 |-----------------------|----------------------------------------------------------------|
+| `StartViewModel`      | 앱을 켤 때 저장된 세션을 한 번 불러와 첫 화면(목록 또는 로그인)을 정함. 화면 회전에도 다시 읽지 않음 |
 | `LoginViewModel`      | 입력값 보관, 로그인 요청. 성공하면 화면을 떠날 때까지 로딩 상태를 유지해 버튼을 다시 누르지 못하게 함    |
 | `TaskListViewModel`   | 조회 조건 변경 시 첫 페이지부터 다시 받기, 다음 페이지, 빠른 상태 변경, 로그아웃, 다른 화면의 변경 반영 |
 | `TaskDetailViewModel` | 할 일 불러오기, 삭제, 수정 화면에서 저장한 내용 반영                                |
@@ -445,8 +448,8 @@ Repository부터 `ApiClient`까지는 Mock 모드와 실서버 모드가 같은 
 | `mapper/DtoMapper`, `mapper/ApiValues`       | DTO ↔ 도메인 모델 변환. 도메인 enum과 API 문자열(`todo`, `high` 등)의 대응표를 앱과 Mock 서버가 함께 사용                                                                                                             |
 | `mapper/ErrorMapper`                         | 실패 응답 → `DomainError` 변환                                                                                                                                                                 |
 | `SessionStorage`                             | 로그인 세션(토큰, 만료 시각, 사용자) 보관소. 세션을 `StateFlow`로 내보내 로그인 여부(`isLoggedIn`)의 출처가 됨. 구현은 메모리 보관(`InMemorySessionStorage`, 테스트용)과 암호화 저장(`EncryptedSessionStorage`, 앱) 두 가지                      |
-| `EncryptedSessionStorage`                    | 세션을 메모리에 두고, 저장·삭제할 때 세션 전체(JSON)를 암호화해 앱 DB에도 반영. DB 반영은 앱 수명 동안 유지되는 범위에서 IO 스레드로, 한 번에 하나씩 실행함                                                                                        |
-| `KeystoreSessionCipher` (androidMain)        | Android Keystore 안에 만든 AES-256 키로 AES-GCM 암호화. 키는 Keystore 밖으로 꺼낼 수 없음. 결과는 IV(12바이트) + 암호문                                                                                              |
+| `EncryptedSessionStorage`                    | 세션을 메모리에 두고, 저장·삭제할 때 세션 전체(JSON)를 암호화해 앱 DB에도 반영. DB 반영은 앱 수명 동안 유지되는 범위에서 IO 스레드로, 한 번에 하나씩 실행함. 앱을 켤 때 `restore()`로 DB의 세션을 복호화해 메모리에 올림. 복호화할 수 없는 기록(키 삭제, 손상)은 지움                                                                                        |
+| `KeystoreSessionCipher` (androidMain)        | Android Keystore 안에 만든 AES-256 키로 AES-GCM 암호화·복호화. 키는 Keystore 밖으로 꺼낼 수 없음. 결과는 IV(12바이트) + 암호문                                                                                              |
 | `AppDatabase`, `SessionDao`, `SessionEntity` | 앱의 Room DB(`app.db`). `session` 테이블에 암호화한 세션 한 행만 둠                                                                                                                                      |
 | `AuthRepositoryImpl`, `TaskRepositoryImpl`   | 도메인의 Repository 인터페이스 구현. 요청을 만들어 `ApiClient`로 보내고, 응답을 도메인 모델로 바꿔 돌려줌. `TaskRepositoryImpl`은 생성·수정·상태 변경·삭제가 성공하면 `changes`로 알림                                                         |
 | `MockServer`                                 | 앱 내장 Mock 서버. Mock 엔진으로 받은 요청을 경로별로 나눠 처리하고, API 명세 형식의 JSON과 상태 코드로 응답함                                                                                                                 |
@@ -803,7 +806,7 @@ Mock 모드에서는 Mock 서버 DB(`mock_server.db`)도 함께 보입니다. `u
 
 ### Advanced
 
-- [ ] A. 인증 · 데이터 고도화
+- [x] A. 인증 · 데이터 고도화 (보안 저장소, 자동 로그인, 401 처리, Mock 데이터 영속화)
 - [ ] B. 웹 관리자 대시보드
 - [ ] C. 디바이스 네이티브 기능
 
@@ -860,6 +863,9 @@ Mock 모드에서는 Mock 서버 DB(`mock_server.db`)도 함께 보입니다. `u
 | 디스크 저장에 실패해도 로그인·로그아웃은 유지                                  | 저장 오류 때문에 앱을 못 쓰게 되지 않도록, 이번 실행은 메모리 세션으로 동작함                                                                  |
 | DB를 Android 백업·기기 이전에서 제외(`allowBackup="false"`, `dataExtractionRules`) | Mock 서버 DB의 평문 토큰·할 일이 기기 밖으로 복사되지 않게 함. 암호화한 세션은 키(Keystore)가 따라가지 않아 다른 기기에 복원돼도 풀 수 없음. `allowBackup`만으로는 Android 12 이상의 기기 간 이전을 막지 못해 규칙을 따로 둠 |
 | DB 반영은 저장소가 가진 범위에서 잠금(`Mutex`)으로 하나씩 실행하고, 그 시점의 메모리 값을 씀 | 화면의 `viewModelScope`에서 하면 로그인·로그아웃 직후 화면이 닫히며 취소될 수 있음. 저장·삭제가 겹쳐 순서가 바뀌어도 DB가 마지막 메모리 상태와 같아짐                 |
+| 앱 시작 때 만료 확인은 저장해 둔 만료 시각으로만 함 | 서버에 묻지 않아 첫 화면이 빨리 뜨고 오프라인에서도 정함. 그 전에 서버가 토큰을 거부하면 기존 401 처리로 로그인 화면으로 돌아감 |
+| 복호화할 수 없는 세션은 지우고 로그아웃 상태로 시작 | Keystore 키가 지워졌거나 기록이 손상되면 다시 읽어도 같으므로, 매번 실패하지 않게 지움. DB를 읽지 못한 경우는 일시적일 수 있어 기록을 남김 |
+| 세션을 확인하는 동안 스플래시 대신 빈 화면 | 읽고 복호화하는 데 짧은 시간만 걸려 라이브러리를 더하지 않음. 로그인 화면이 잠깐 보였다가 목록으로 넘어가는 깜빡임을 막음 |
 
 ### 화면 상태
 

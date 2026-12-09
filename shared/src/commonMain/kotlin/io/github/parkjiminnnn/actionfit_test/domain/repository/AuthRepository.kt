@@ -12,6 +12,12 @@ interface AuthRepository {
         password: String,
     ): AuthSession
 
+    /**
+     * 앱을 켤 때 저장된 세션을 불러온다. 유효한 세션이 있으면 로그인 상태가 되고 true를 돌려준다.
+     * 저장된 세션이 없거나, 읽을 수 없거나, 만료 시각이 지났으면 지우고 false를 돌려준다.
+     */
+    suspend fun restoreSession(): Boolean
+
     /** 보관한 토큰을 지운다. */
     suspend fun logout()
 

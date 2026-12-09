@@ -10,6 +10,9 @@ interface SessionDao {
     @Upsert
     suspend fun save(entity: SessionEntity)
 
+    @Query("SELECT * FROM session LIMIT 1")
+    suspend fun get(): SessionEntity?
+
     @Query("DELETE FROM session")
     suspend fun clear()
 }

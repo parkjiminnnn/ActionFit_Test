@@ -12,8 +12,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -31,6 +33,9 @@ private const val LOAD_MORE_THRESHOLD = 5
  *
  * 목록 끝에 가까워지면 [onLoadMore]를 부른다. 다음 페이지를 기다리는 중([LoadMoreState.HasMore])일 때만 부르므로,
  * 요청 중이거나 실패했거나 마지막 페이지면 다시 부르지 않는다. 실패 후에는 맨 아래 재시도 버튼으로만 다시 요청한다.
+ *
+ * 맨 위 할 일이 바뀌면(다른 화면에서 추가하는 등) 맨 위로 스크롤한다. 목록은 화면 맨 위에 보이던 항목을 기준으로 자리를 지키므로,
+ * 그 위에 할 일이 새로 들어오면 화면 밖에 숨어 보이지 않기 때문이다.
  */
 @Composable
 internal fun TaskList(
@@ -53,6 +58,15 @@ internal fun TaskList(
         }
     }
     val currentOnLoadMore by rememberUpdatedState(onLoadMore)
+
+    // 처음 그릴 때는 기억해 두기만 한다. 상세 화면에서 돌아왔을 때 복원한 스크롤 위치를 지키기 위해서다.
+    val firstTaskId = tasks.firstOrNull()?.id
+    var shownFirstTaskId by remember { mutableStateOf(firstTaskId) }
+    LaunchedEffect(firstTaskId) {
+        if (firstTaskId == shownFirstTaskId) return@LaunchedEffect
+        shownFirstTaskId = firstTaskId
+        listState.scrollToItem(0)
+    }
 
     // 끝에 가까워졌거나, 한 페이지를 받은 뒤에도 여전히 끝 근처면(화면보다 목록이 짧은 경우) 다음 페이지를 요청한다.
     LaunchedEffect(isNearEnd, loadMore) {

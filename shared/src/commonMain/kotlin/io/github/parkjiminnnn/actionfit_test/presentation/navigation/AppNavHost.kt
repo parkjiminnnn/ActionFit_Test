@@ -1,5 +1,7 @@
 package io.github.parkjiminnnn.actionfit_test.presentation.navigation
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -31,6 +33,9 @@ import androidx.navigation.toRoute
  *
  * 로그인·로그아웃·토큰 만료에 따른 이동은 로그인 여부([io.github.parkjiminnnn.actionfit_test.domain.repository.AuthRepository.isLoggedIn])를 보고 여기서만 정한다.
  * 그래서 로그인 화면은 성공 후 어디로 갈지, 다른 화면은 토큰이 만료됐을 때 어떻게 할지 알 필요가 없다.
+ *
+ * 첫 화면은 앱을 켤 때 저장된 세션을 불러와 정한다([StartViewModel]). 확인하는 동안은 빈 화면을 보여,
+ * 로그인 화면이 잠깐 보였다가 목록으로 넘어가는 깜빡임이 없게 한다.
  */
 @Composable
 fun AppNavHost(
@@ -38,9 +43,21 @@ fun AppNavHost(
     modifier: Modifier = Modifier,
     navController: NavHostController = rememberNavController(),
 ) {
+    val startViewModel = viewModel { StartViewModel(container.authRepository) }
+    val start by startViewModel.destination.collectAsStateWithLifecycle()
+    val startDestination =
+        when (start) {
+            StartDestination.Login -> LoginRoute
+            StartDestination.TaskList -> TaskListRoute
+            null -> {
+                Box(modifier = modifier.fillMaxSize())
+                return
+            }
+        }
+
     LaunchedEffect(navController) {
         container.authRepository.isLoggedIn.collect { isLoggedIn ->
-            // 화면 그래프가 준비되기 전이면 아직 시작 화면(로그인)에 있는 것이므로 할 일이 없다.
+            // 화면 그래프가 준비되기 전이면 아직 첫 화면에 있다. 첫 화면은 로그인 여부로 정했으므로 할 일이 없다.
             val destination = navController.currentDestination ?: return@collect
             val atLogin = destination.hasRoute<LoginRoute>()
             when {
@@ -52,7 +69,7 @@ fun AppNavHost(
 
     NavHost(
         navController = navController,
-        startDestination = LoginRoute,
+        startDestination = startDestination,
         modifier = modifier,
     ) {
         composable<LoginRoute> {

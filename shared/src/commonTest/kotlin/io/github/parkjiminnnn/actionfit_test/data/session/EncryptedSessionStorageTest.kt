@@ -122,6 +122,49 @@ class EncryptedSessionStorageTest {
             assertNull(dao.saved)
         }
 
+    @Test
+    fun 다시_켜면_저장된_세션을_복호화해_불러온다() =
+        runTest {
+            storage().save(session)
+
+            val restarted = storage()
+            val restored = restarted.restore()
+
+            assertEquals(session, restored)
+            assertEquals(session, restarted.get())
+        }
+
+    @Test
+    fun 저장된_세션이_없으면_로그아웃_상태로_시작한다() =
+        runTest {
+            val storage = storage()
+
+            assertNull(storage.restore())
+            assertNull(storage.get())
+        }
+
+    @Test
+    fun 복호화할_수_없는_기록은_지우고_로그아웃_상태로_시작한다() =
+        runTest {
+            dao.saved = SessionEntity(encrypted = "손상된 기록".encodeToByteArray())
+            val storage = storage()
+
+            assertNull(storage.restore())
+            assertNull(storage.get())
+            assertNull(dao.saved)
+        }
+
+    @Test
+    fun DB를_읽지_못하면_기록을_남긴_채_로그아웃_상태로_시작한다() =
+        runTest {
+            storage().save(session)
+            dao.failOnGet = true
+            val storage = storage()
+
+            assertNull(storage.restore())
+            assertNotNull(dao.saved)
+        }
+
     private fun session(token: String) =
         AuthSession(
             accessToken = token,
@@ -133,6 +176,7 @@ class EncryptedSessionStorageTest {
 private class FakeSessionDao : SessionDao {
     var saved: SessionEntity? = null
     var failOnSave = false
+    var failOnGet = false
 
     /** 값이 있으면 저장을 이 값이 완료될 때까지 멈춘다. 저장이 오래 걸리는 상황을 만든다. */
     var saveGate: CompletableDeferred<Unit>? = null
@@ -143,6 +187,11 @@ private class FakeSessionDao : SessionDao {
         saved = entity
     }
 
+    override suspend fun get(): SessionEntity? {
+        check(!failOnGet) { "디스크 읽기 실패" }
+        return saved
+    }
+
     override suspend fun clear() {
         saved = null
     }
@@ -151,6 +200,8 @@ private class FakeSessionDao : SessionDao {
 /** 바이트 순서를 뒤집는 가짜 암호화. 평문이 그대로 남지 않는지만 확인할 수 있으면 된다. */
 private class ReversingCipher : SessionCipher {
     override fun encrypt(plain: ByteArray): ByteArray = plain.reversedArray()
+
+    override fun decrypt(encrypted: ByteArray): ByteArray = Companion.decrypt(encrypted)
 
     companion object {
         fun decrypt(encrypted: ByteArray): ByteArray = encrypted.reversedArray()

@@ -39,6 +39,16 @@ class AuthRepositoryImpl(
         return session
     }
 
+    /** 만료 확인은 저장해 둔 만료 시각으로만 한다. 서버가 그 전에 토큰을 거부하면 요청 중 401로 다시 로그아웃된다. */
+    override suspend fun restoreSession(): Boolean {
+        val session = sessionStorage.restore() ?: return false
+        if (session.isExpired(clock.now())) {
+            sessionStorage.clear()
+            return false
+        }
+        return true
+    }
+
     /** 명세에 로그아웃 API가 없으므로, 앱이 보관한 토큰만 지운다. */
     override suspend fun logout() {
         sessionStorage.clear()
