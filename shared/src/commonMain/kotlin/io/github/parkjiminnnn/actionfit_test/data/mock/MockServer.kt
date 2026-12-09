@@ -26,21 +26,22 @@ import kotlin.time.Clock
 /**
  * 앱에 내장된 Mock 서버.
  *
- * 실제 네트워크 대신 [engine]으로 요청을 받아, 메모리의 데이터로 API 명세대로 응답한다.
- * 데이터는 앱 프로세스가 끝나면 사라진다.
+ * 실제 네트워크 대신 [engine]으로 요청을 받아, [store]의 데이터로 API 명세대로 응답한다.
  *
  * @param clock 토큰 만료 판단 등에 쓰는 현재 시각. 테스트에서 시간을 옮길 수 있게 받는다.
+ * @param store 데이터를 보관하는 곳. 테스트는 기본값(메모리)을 써서 테스트마다 초기 데이터로 시작한다.
  */
 class MockServer(
     clock: Clock = Clock.System,
+    store: MockStore = InMemoryMockStore(),
 ) {
     private val json = Json { ignoreUnknownKeys = true }
 
     /** 요청이 동시에 들어와도 데이터가 꼬이지 않게 한 번에 하나씩 처리한다. */
     private val mutex = Mutex()
 
-    private val auth = MockAuthApi(clock)
-    private val tasks = MockTaskApi(clock)
+    private val auth = MockAuthApi(clock, store)
+    private val tasks = MockTaskApi(clock, store)
 
     /** [io.github.parkjiminnnn.actionfit_test.data.remote.ApiClient]에 넣을 엔진. */
     val engine: HttpClientEngine = MockEngine { request -> handle(request) }

@@ -31,12 +31,10 @@ import kotlin.time.Clock
  */
 class MockTaskApi(
     private val clock: Clock,
+    private val store: MockStore,
 ) {
-    private val tasks = MockSeedData.tasks.toMutableList()
-    private var nextId = tasks.maxOf { it.id.removePrefix("t_").toInt() } + 1
-
     /** GET /tasks */
-    fun list(
+    suspend fun list(
         user: MockUser,
         params: Parameters,
     ): PageResponse<TaskResponse> {
@@ -51,8 +49,9 @@ class MockTaskApi(
                 ?: TaskQuery.DEFAULT_LIMIT
 
         val matched =
-            tasks
-                .filter { it.userId == user.id && (status == null || it.status == status) }
+            store
+                .tasksOf(user.id)
+                .filter { status == null || it.status == status }
                 .sortedWith(comparator(sort, order))
         return PageResponse(
             items = matched.drop((page - 1) * limit).take(limit).map { it.toResponse() },
@@ -64,13 +63,13 @@ class MockTaskApi(
     }
 
     /** GET /tasks/:id */
-    fun get(
+    suspend fun get(
         user: MockUser,
         id: String,
     ): TaskResponse = find(user, id).toResponse()
 
     /** POST /tasks */
-    fun create(
+    suspend fun create(
         user: MockUser,
         request: TaskRequest,
     ): TaskResponse {
@@ -83,9 +82,10 @@ class MockTaskApi(
                 dueDate = request.dueDate?.let { parse("dueDate", it) { value -> LocalDate.parse(value) } },
             ).validated()
         val now = clock.now()
-        val task =
+        val draft =
             Task(
-                id = "t_${nextId++}",
+                // id는 저장소가 붙인다.
+                id = "",
                 userId = user.id,
                 title = form.title,
                 description = form.description,
@@ -95,8 +95,7 @@ class MockTaskApi(
                 createdAt = now,
                 updatedAt = now,
             )
-        tasks += task
-        return task.toResponse()
+        return store.createTask(draft).toResponse()
     }
 
     /**
@@ -104,7 +103,7 @@ class MockTaskApi(
      *
      * 명세대로 보낸 필드만 바꾼다. `dueDate`를 `null`로 보내면 마감일을 지우고, 아예 보내지 않으면 그대로 둔다.
      */
-    fun update(
+    suspend fun update(
         user: MockUser,
         id: String,
         body: JsonObject,
@@ -133,24 +132,24 @@ class MockTaskApi(
                 dueDate = form.dueDate,
                 updatedAt = clock.now(),
             )
-        tasks[tasks.indexOf(task)] = updated
+        store.updateTask(updated)
         return updated.toResponse()
     }
 
     /** DELETE /tasks/:id */
-    fun delete(
+    suspend fun delete(
         user: MockUser,
         id: String,
     ) {
-        tasks.remove(find(user, id))
+        store.deleteTask(find(user, id).id)
     }
 
     /** 본인 소유가 아니면 없는 것과 같이 404. 다른 사람의 할 일이 있다는 사실도 알려주지 않기 위함이다. */
-    private fun find(
+    private suspend fun find(
         user: MockUser,
         id: String,
     ): Task =
-        tasks.firstOrNull { it.id == id && it.userId == user.id }
+        store.findTask(id, user.id)
             ?: throw MockApiException(HttpStatusCode.NotFound, ErrorResponse.NOT_FOUND, "할 일을 찾을 수 없습니다.")
 
     /** 앱과 같은 규칙(도메인 검증기)으로 다시 검사한다. 앞뒤 공백은 제거해 저장한다. */
