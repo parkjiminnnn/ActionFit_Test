@@ -1,5 +1,8 @@
 package io.github.parkjiminnnn.actionfit_test.domain
 
+import io.github.parkjiminnnn.actionfit_test.domain.model.TaskChange
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import io.github.parkjiminnnn.actionfit_test.domain.model.Page
 import io.github.parkjiminnnn.actionfit_test.domain.model.Task
 import io.github.parkjiminnnn.actionfit_test.domain.model.TaskForm
@@ -41,6 +44,8 @@ class FakeTaskRepository : TaskRepository {
     }
 
     override suspend fun deleteTask(id: String) = error("not used")
+
+    override val changes: Flow<TaskChange> = emptyFlow()
 }
 
 private val FIXED_TIME = Instant.parse("2026-12-01T09:00:00Z")

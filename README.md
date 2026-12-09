@@ -3,7 +3,7 @@
 Kotlin Multiplatform + Compose Multiplatform으로 만든 할 일(Task) 관리 앱입니다.
 서버 없이 앱 내장 Mock API로 동작하며, 설정 변경만으로 실서버로 전환할 수 있는 구조를 목표로 합니다.
 
-> 문서는 작업 진행에 따라 계속 채워집니다. 현재는 도메인 계층, 화면 기반(테마, 화면 이동, 공통 컴포넌트), 데이터 계층(API 클라이언트, 앱 내장 Mock 서버, Repository)까지 반영되어 있습니다. 화면과 데이터 계층은 아직 연결하지 않았습니다.
+> 문서는 작업 진행에 따라 계속 채워집니다. 현재는 모든 화면이 ViewModel로 데이터 계층과 연결되어 앱 내장 Mock 서버로 동작합니다. Release APK는 아직 반영하지 않았습니다.
 
 ## 목차
 
@@ -25,6 +25,8 @@ Kotlin Multiplatform + Compose Multiplatform으로 만든 할 일(Task) 관리 �
 | 프레임워크 | Kotlin Multiplatform 2.4.21 + Compose Multiplatform 1.13.0 | 화면·상태관리·데이터 계층을 `commonMain` 한 곳에 작성해 Android 외 플랫폼(iOS, 웹 관리자 대시보드)으로 확장할 수 있습니다. Kotlin 하나로 공통 로직부터 Android 네이티브 기능(Kotlin 코드)까지 다룰 수 있습니다. |
 | UI    | Material3 (Compose Multiplatform)                          | 입력칸, 칩, 다이얼로그, 날짜 선택 등 과제 화면에 필요한 컴포넌트를 기본 제공합니다.                                                                                             |
 | 화면 이동 | Navigation Compose 2.10.0 (JetBrains KMP)                  | `@Serializable` 경로로 화면과 인자를 타입 안전하게 전달하고, 뒤로 가기·화면 회전 시 상태 보존·화면별 ViewModel 범위를 기본 지원합니다.                                                     |
+| 상태 관리 | Lifecycle ViewModel 2.11.0 (JetBrains KMP), kotlinx-coroutines `Flow` | 화면 상태를 `commonMain`의 ViewModel에 두어 화면 회전에도 유지합니다. 상태는 `StateFlow`로 내보내고 화면은 `collectAsStateWithLifecycle`로 받아, 앱이 백그라운드에 있을 때는 받지 않습니다. |
+| 뒤로 가기 처리 | NavigationEvent Compose 1.1.0 (JetBrains KMP) | 저장·삭제 요청 중에 시스템 뒤로 가기를 막는 데 사용합니다. `commonMain`에서 쓸 수 있는 뒤로 가기 API이며, Navigation Compose도 내부에서 이 라이브러리를 사용합니다. |
 | 네트워크  | Ktor Client 3.6.2 (core, content-negotiation, OkHttp 엔진, Mock 엔진) | `commonMain`에서 쓸 수 있는 HTTP 클라이언트입니다(Retrofit은 JVM 전용이라 공통 코드에서 쓸 수 없음). 요청을 만드는 코드는 공통으로 두고, 실제 송수신만 엔진에 맡깁니다. Android는 OkHttp 엔진으로 실서버와 통신하고, Mock 모드와 테스트는 Mock 엔진을 넣어 앱 내장 Mock 서버로 보냅니다. |
 | 직렬화   | kotlinx-serialization 1.13.0                               | 화면 경로 직렬화와 API 요청·응답(JSON) 변환에 같은 라이브러리를 사용합니다. Ktor의 content-negotiation과 연결해 요청 본문을 JSON으로 보냅니다.                                          |
 | 날짜    | kotlinx-datetime 0.8.0                                     | 마감일(`LocalDate`)과 날짜 표시 형식을 플랫폼 구분 없이 다룹니다. 시각은 Kotlin 표준 라이브러리 `kotlin.time.Instant`를 사용합니다.                                                 |
@@ -48,7 +50,7 @@ flowchart LR
 
 | 계층             | 역할                                    | 의존 가능 대상                            |
 |----------------|---------------------------------------|-------------------------------------|
-| `domain`       | 비즈니스 모델, 입력 규칙, Repository 인터페이스      | Kotlin 표준 라이브러리, `kotlinx-datetime` |
+| `domain`       | 비즈니스 모델, 입력 규칙, Repository 인터페이스      | Kotlin 표준 라이브러리, `kotlinx-datetime`, `kotlinx-coroutines`(`Flow`) |
 | `data`         | HTTP 통신, DTO ↔ 도메인 변환, 앱 내장 Mock 서버   | `domain`                            |
 | `presentation` | Compose 화면, ViewModel, 화면 상태(UiState) | `domain`                            |
 | `di`           | 각 계층의 구현체를 연결                         | 전체                                  |
@@ -80,10 +82,10 @@ shared/src/commonMain/
       theme/        색상, 테마
       navigation/   화면 경로, 화면 이동
       component/    공통 UI 컴포넌트
-      login/        로그인 화면, 화면 상태, 화면 전용 컴포넌트
-      tasklist/     할 일 목록 화면, 화면 상태, 화면 전용 컴포넌트
-      taskdetail/   할 일 상세 화면, 화면 상태, 화면 전용 컴포넌트
-      taskform/     할 일 생성·수정 화면, 화면 상태, 화면 전용 컴포넌트
+      login/        로그인 화면, ViewModel, 화면 상태, 화면 전용 컴포넌트
+      tasklist/     할 일 목록 화면, ViewModel, 화면 상태, 화면 전용 컴포넌트
+      taskdetail/   할 일 상세 화면, ViewModel, 화면 상태, 화면 전용 컴포넌트
+      taskform/     할 일 생성·수정 화면, ViewModel, 화면 상태, 화면 전용 컴포넌트
       format/       날짜 표시 형식, 달력 날짜 변환
       error/        에러 → 화면 문구 변환
     di/             의존성 컨테이너(AppContainer)
@@ -131,6 +133,14 @@ shared/src/commonMain/
 
 - `TaskStatus.next()`: `TODO → DOING → DONE → TODO` 순서로 순환합니다. 목록에서 빠른 상태 변경에 사용합니다.
 - `TaskPriority.weight`: `LOW(0) < MEDIUM(1) < HIGH(2)`. 우선순위 정렬 기준입니다.
+
+**`TaskChange`**: 할 일이 바뀐 내용입니다. 한 화면에서 바꾼 결과를 다른 화면(목록, 상세)이 다시 요청하지 않고 반영할 때 씁니다.
+
+| 값                | 언제                     |
+|------------------|------------------------|
+| `Created(task)`  | 생성 성공                  |
+| `Updated(task)`  | 수정 또는 상태 변경 성공. 바뀐 뒤의 값 |
+| `Deleted(id)`    | 삭제 성공                  |
 
 #### 조회 조건과 페이지
 
@@ -180,10 +190,10 @@ shared/src/commonMain/
 | `DomainError`        | 의미               | 대응하는 API 에러               | 화면 처리                     |
 |----------------------|------------------|---------------------------|---------------------------|
 | `InvalidCredentials` | 로그인 정보 불일치       | `401 INVALID_CREDENTIALS` | 로그인 화면에 에러 메시지            |
-| `Unauthorized`       | 토큰 없음 / 만료       | `401 UNAUTHORIZED`        | 로그인 화면으로 이동               |
+| `Unauthorized`       | 토큰 없음 / 만료       | `401 UNAUTHORIZED`        | 보관한 토큰을 지우고 로그인 화면으로 이동 |
 | `Forbidden`          | 권한 없음            | `403 FORBIDDEN`           | 에러 메시지                    |
-| `NotFound`           | 리소스 없음           | `404 NOT_FOUND`           | "삭제되었거나 없는 할 일" 안내 후 목록으로 |
-| `Validation(fields)` | 입력값 검증 실패        | `400 VALIDATION_ERROR`    | 필드별 에러 메시지                |
+| `NotFound`           | 리소스 없음           | `404 NOT_FOUND`           | "삭제되었거나 없는 할 일" 안내(재시도 없음). 삭제 요청이면 이미 지워진 것으로 보고 이전 화면으로 |
+| `Validation(fields)` | 입력값 검증 실패        | `400 VALIDATION_ERROR`    | 필드별 에러 메시지. 필드 정보가 없으면 스낵바로 "입력값을 확인해 주세요." |
 | `Network`            | 연결 실패, 시간 초과     | (응답 없음)                   | 재시도 UI                    |
 | `Server(code)`       | 서버 오류, 알 수 없는 에러 | `500 INTERNAL_ERROR` 등    | 에러 메시지 + 재시도              |
 
@@ -196,6 +206,7 @@ interface AuthRepository {
     suspend fun login(email: String, password: String): AuthSession
     suspend fun logout()
     suspend fun currentUser(): User
+    val isLoggedIn: Flow<Boolean>      // 로그인·로그아웃·토큰 만료 시 바뀜
 }
 
 interface TaskRepository {
@@ -205,6 +216,7 @@ interface TaskRepository {
     suspend fun updateTask(id: String, form: TaskForm): Task
     suspend fun changeStatus(id: String, status: TaskStatus): Task
     suspend fun deleteTask(id: String)
+    val changes: Flow<TaskChange>      // 생성·수정·상태 변경·삭제 성공 시 알림
 }
 ```
 
@@ -236,9 +248,53 @@ interface TaskRepository {
 |--------------|-------------------------------------|
 | 로그인 성공       | 로그인 화면을 기록에서 제거 → 목록에서 뒤로 가기 시 앱 종료 |
 | 로그아웃 / 토큰 만료 | 쌓인 화면을 모두 제거하고 로그인 화면만 남김           |
+| 저장 / 삭제 성공   | 이전 화면으로 돌아감. 결과는 넘기지 않고, 목록·상세가 `TaskRepository.changes`로 반영 |
 
-> 현재 각 화면은 이동 흐름만 확인하는 임시 화면(`PlaceholderScreen`)이며, 화면별 작업에서 실제 화면으로 교체합니다.
-> 로그인 화면(`LoginScreen`)과 할 일 목록 화면(`TaskListScreen`) UI는 만들어 두었고, ViewModel을 연결할 때 임시 화면과 교체합니다.
+로그인·로그아웃·토큰 만료에 따른 이동은 `AuthRepository.isLoggedIn`을 보고 `AppNavHost`에서만 정합니다.
+
+```mermaid
+flowchart LR
+    L["로그인 성공"] --> S["SessionStorage<br/>(세션 저장)"]
+    O["로그아웃"] --> C["SessionStorage<br/>(세션 삭제)"]
+    U["아무 요청에서 401 UNAUTHORIZED"] --> C
+    S --> F["isLoggedIn"]
+    C --> F
+    F --> N["AppNavHost<br/>(목록 또는 로그인 화면으로 이동)"]
+```
+
+- ViewModel은 로그인 후 어디로 갈지, 토큰이 만료되면 어떻게 할지 알 필요가 없습니다.
+- 토큰 만료는 어느 화면의 어느 요청에서든 생길 수 있는데, `ApiClient`가 세션을 지우는 것만으로 모든 화면에서 같은 방식으로 로그인 화면으로 돌아갑니다.
+
+#### ViewModel
+
+화면마다 ViewModel 하나를 둡니다. `AppNavHost`가 화면 경로별로 `viewModel { ... }`로 만들고 `AppContainer`의 Repository를 넘깁니다. 화면 기록에서 빠지면 함께 정리되고, 화면 회전에는 유지됩니다.
+
+| ViewModel             | 하는 일                                                                                  |
+|-----------------------|---------------------------------------------------------------------------------------|
+| `LoginViewModel`      | 입력값 보관, 로그인 요청. 성공하면 화면을 떠날 때까지 로딩 상태를 유지해 버튼을 다시 누르지 못하게 함                       |
+| `TaskListViewModel`   | 조회 조건 변경 시 첫 페이지부터 다시 받기, 다음 페이지, 빠른 상태 변경, 로그아웃, 다른 화면의 변경 반영                       |
+| `TaskDetailViewModel` | 할 일 불러오기, 삭제, 수정 화면에서 저장한 내용 반영                                                     |
+| `TaskFormViewModel`   | 수정이면 기존 할 일 불러오기, 입력값 보관, 검증 에러 표시 시점 관리, 저장                                        |
+
+- 상태는 `StateFlow` 하나로 내보내고, 화면은 `collectAsStateWithLifecycle`로 받습니다.
+- 저장·삭제 완료처럼 한 번만 처리해야 하는 알림은 `Channel`로 보냅니다. 화면 회전 중에 보내도 잃지 않고, 회전 뒤 한 번만 받습니다.
+- 조회 조건이 바뀌면 진행 중인 목록 요청을 취소해, 늦게 온 이전 결과가 새 결과를 덮어쓰지 않게 합니다.
+- 첫 페이지를 조용히 다시 받는 동안에는 목록 맨 아래를 로딩으로 두어 다음 페이지 요청이 겹치지 않게 합니다. 다시 받기가 실패하면 맨 아래를 원래대로 돌리고, 받던 다음 페이지가 취소됐다면 다시 요청할 수 있게 합니다.
+
+**다른 화면의 변경 반영 (`TaskRepository.changes`)**
+
+| 변경                              | 목록 화면                    | 상세 화면       |
+|---------------------------------|--------------------------|-------------|
+| `Updated`, 목록에 있고 상태 필터에 여전히 맞고 정렬 기준인 값(마감일순이면 마감일, 우선순위순이면 우선순위)이 그대로임 | 같은 자리에서 바꿈 | 같은 할 일이면 바꿈 |
+| `Updated`, 그 밖의 경우(상태 필터에서 빠짐, 정렬 위치가 바뀜, 목록에 없던 할 일) | 첫 페이지부터 조용히 다시 받음 | 같은 할 일이면 바꿈 |
+| `Created`, `Deleted`            | 첫 페이지부터 조용히 다시 받음        | (해당 없음)     |
+
+"조용히"는 받는 동안 지금 목록을 그대로 보여주고, 실패하면 목록은 두고 스낵바로만 알린다는 뜻입니다.
+목록이 비어 있을 때는 상태 필터에 맞는 할 일이 추가되거나, 수정되어 필터에 맞게 될 때만 다시 받습니다.
+
+**검증 에러 표시 시점**: 저장을 한 번 누르기 전에는 검증 에러를 보여주지 않습니다. 저장을 누른 뒤부터는 입력이 바뀔 때마다 `TaskValidator`로 다시 검사해, 고친 칸의 에러가 바로 사라지게 합니다.
+
+**저장·삭제 중 뒤로 가기 차단**: 저장·삭제 요청 중에는 상단 바의 뒤로 가기 버튼과 시스템 뒤로 가기를 모두 막습니다.
 
 #### 로그인 화면
 
@@ -262,13 +318,14 @@ interface TaskRepository {
 
 #### 할 일 목록 화면
 
-`TaskListScreen`은 화면 상태(`TaskListUiState`)와 콜백만 받습니다. 상태는 조회 조건(`filter`)과 본문(`content`) 두 가지로 나눕니다.
+`TaskListScreen`은 화면 상태(`TaskListUiState`)와 콜백만 받습니다. 상태는 조회 조건(`filter`), 본문(`content`), 스낵바 문구(`message`)로 나눕니다.
 
 | 타입                | 값                                                    | 설명                                       |
 |-------------------|------------------------------------------------------|------------------------------------------|
 | `TaskFilter`      | `status`, `sort`, `order`                            | 사용자가 고른 조회 조건. `status`가 null이면 전체. 본문이 로딩·에러여도 유지 |
 | `TaskListContent` | `Loading` / `Error(message)` / `Empty` / `Loaded(tasks, loadMore)` | 화면 본문. 넷 중 하나만 그림                         |
 | `LoadMoreState`   | `HasMore` / `Loading` / `Error(message)` / `End`     | 목록 맨 아래(다음 페이지) 상태. `Loaded` 안에만 존재           |
+| `message`         | `StringResource?`                                    | 빠른 상태 변경·조용한 다시 받기 실패 문구. 스낵바로 보여준 뒤 `onMessageShown`으로 지움 |
 
 | 컴포넌트              | 동작                                               |
 |-------------------|--------------------------------------------------|
@@ -291,7 +348,7 @@ interface TaskRepository {
 | `Loading`                  | 로딩 표시                                             |
 | `Error(message)`           | 에러 문구와 재시도 버튼                                     |
 | `NotFound`                 | "삭제되었거나 존재하지 않는 할 일" 안내. 재시도 버튼 없음                |
-| `Loaded(task, isDeleting)` | 할 일 상세. `isDeleting`이면 상단에 진행 표시, 수정·삭제 버튼 비활성 |
+| `Loaded(task, isDeleting, deleteError)` | 할 일 상세. `isDeleting`이면 상단에 진행 표시, 수정·삭제·뒤로 가기 비활성. 삭제 실패 문구(`deleteError`)는 스낵바로 보여준 뒤 `onDeleteErrorShown`으로 지움 |
 
 | 컴포넌트                  | 동작                                                 |
 |-----------------------|----------------------------------------------------|
@@ -322,7 +379,7 @@ interface TaskRepository {
 | `DueDateField`        | 누르면 달력이 열리고, ✕ 버튼으로 마감일 삭제                                  |
 | `DueDatePickerDialog` | 마감일 달력. 기존 마감일을 선택한 채로 열림                                   |
 
-- 저장 중에는 모든 입력 칸과 저장 버튼을 막습니다.
+- 저장 중에는 모든 입력 칸, 저장 버튼, 뒤로 가기(상단 바·시스템)를 막습니다.
 - 칸별 검증 에러는 해당 칸 아래에 표시합니다. 앱의 검증 결과와 서버의 `400 VALIDATION_ERROR` 응답을 같은 형태(`Map<TaskField, FieldError>`)로 받아 같은 방식으로 보여줍니다.
 - 저장 실패 문구는 스낵바로 보여준 뒤 `onSaveErrorShown`으로 지웁니다.
 
@@ -333,7 +390,7 @@ interface TaskRepository {
 | `LoadingContent` / `ErrorContent` / `EmptyContent` | 모든 화면의 로딩 / 에러(재시도 버튼) / 빈 상태 표시를 통일   |
 | `StatusChip`                                       | 할 일 상태 표시. `onClick`이 있으면 탭해서 다음 상태로 변경(목록의 빠른 상태 변경), 없으면 표시만 |
 | `PriorityBadge`                                    | 우선순위 표시                                |
-| `BackButton`                                       | 상단 바 뒤로 가기                             |
+| `BackButton`                                       | 상단 바 뒤로 가기. 저장·삭제 중에는 `enabled = false`로 막음 |
 
 #### 표시 규칙
 
@@ -361,12 +418,12 @@ Repository부터 `ApiClient`까지는 Mock 모드와 실서버 모드가 같은 
 
 | 구성 요소                                         | 역할                                                                                                   |
 |-----------------------------------------------|------------------------------------------------------------------------------------------------------|
-| `ApiClient`                                   | 모든 요청에 Base URL과 `Authorization: Bearer <토큰>`을 붙이고, 공통 응답(`{ success, data, error }`)에서 `data`만 꺼냄. 실패는 모두 `DomainError`로 바꿔 던짐 |
+| `ApiClient`                                   | 모든 요청에 Base URL과 `Authorization: Bearer <토큰>`을 붙이고, 공통 응답(`{ success, data, error }`)에서 `data`만 꺼냄. 실패는 모두 `DomainError`로 바꿔 던짐. 응답을 15초 안에 받지 못하면 시간 초과. `401 UNAUTHORIZED`를 받으면 세션을 지움 |
 | `dto/request`, `dto/response`                 | API의 JSON 형식 그대로의 클래스. 상태·우선순위·날짜는 문자열로 받음                                                         |
 | `mapper/DtoMapper`, `mapper/ApiValues`        | DTO ↔ 도메인 모델 변환. 도메인 enum과 API 문자열(`todo`, `high` 등)의 대응표를 앱과 Mock 서버가 함께 사용                     |
 | `mapper/ErrorMapper`                          | 실패 응답 → `DomainError` 변환                                                                              |
-| `SessionStorage` / `InMemorySessionStorage`   | 로그인 세션(토큰, 만료 시각, 사용자) 보관. 현재는 메모리에만 보관해 앱을 종료하면 사라짐                                              |
-| `AuthRepositoryImpl`, `TaskRepositoryImpl`    | 도메인의 Repository 인터페이스 구현. 요청을 만들어 `ApiClient`로 보내고, 응답을 도메인 모델로 바꿔 돌려줌                           |
+| `SessionStorage` / `InMemorySessionStorage`   | 로그인 세션(토큰, 만료 시각, 사용자) 보관. 현재는 메모리에만 보관해 앱을 종료하면 사라짐. 세션을 `StateFlow`로 내보내 로그인 여부(`isLoggedIn`)의 출처가 됨                                              |
+| `AuthRepositoryImpl`, `TaskRepositoryImpl`    | 도메인의 Repository 인터페이스 구현. 요청을 만들어 `ApiClient`로 보내고, 응답을 도메인 모델로 바꿔 돌려줌. `TaskRepositoryImpl`은 생성·수정·상태 변경·삭제가 성공하면 `changes`로 알림                           |
 | `MockServer`                                  | 앱 내장 Mock 서버. Mock 엔진으로 받은 요청을 경로별로 나눠 처리하고, API 명세 형식의 JSON과 상태 코드로 응답함                       |
 | `MockAuthApi`, `MockTaskApi`, `MockSeedData` | Mock 서버의 인증 API, 할 일 API, 초기 데이터(부록 B 기반)                                                         |
 | `AppContainer`                                | 위 객체들을 만들어 연결함. `mock()`은 Mock 서버, `real(baseUrl)`은 실서버와 통신하는 컨테이너를 만듦                              |
@@ -378,7 +435,7 @@ Repository부터 `ApiClient`까지는 Mock 모드와 실서버 모드가 같은 
 | 발생한 예외                                         | 상황                                       | 바꾼 결과                                     |
 |------------------------------------------------|------------------------------------------|-------------------------------------------|
 | 2xx가 아닌 응답                                     | 서버가 실패로 응답                               | 응답의 `error.code`로 판단. `fields` 형식이 명세와 달라도 `code`는 읽음. 본문이 JSON이 아니어서 코드를 알 수 없으면 HTTP 상태 코드로 판단(401·403·404, 나머지는 `Server`) |
-| `IOException`                                  | 연결 실패, 시간 초과                             | `Network`                                 |
+| `IOException`                                  | 연결 실패, 시간 초과(15초)                       | `Network`                                 |
 | `IllegalArgumentException`                     | 성공 응답인데 본문 형식이 명세와 다름, 또는 앱이 모르는 값(상태 `archived` 등) | `Server`                                  |
 | 코루틴 취소(`CancellationException`), `DomainError` | 화면을 떠나 요청이 취소됨 등                          | 바꾸지 않고 그대로 다시 던짐                          |
 
@@ -636,14 +693,14 @@ Repository부터 `ApiClient`까지는 Mock 모드와 실서버 모드가 같은 
 
 ### Required
 
-- [ ] 로그인 (토큰 보관, Authorization 헤더 첨부, 실패 메시지, 로그아웃)
-- [ ] 목록 화면 (표시, 상태 필터, 정렬, 페이지네이션, 로딩·에러·재시도·빈 상태)
-- [ ] 생성 / 수정 화면 (모든 필드 입력, 입력값 검증 및 에러 메시지)
-- [ ] 상세 화면 (전체 정보, 수정·삭제 진입)
-- [ ] 삭제 확인 다이얼로그
-- [ ] 목록에서 빠른 상태 변경
+- [x] 로그인 (토큰 보관, Authorization 헤더 첨부, 실패 메시지, 로그아웃)
+- [x] 목록 화면 (표시, 상태 필터, 정렬, 페이지네이션, 로딩·에러·재시도·빈 상태)
+- [x] 생성 / 수정 화면 (모든 필드 입력, 입력값 검증 및 에러 메시지)
+- [x] 상세 화면 (전체 정보, 수정·삭제 진입)
+- [x] 삭제 확인 다이얼로그
+- [x] 목록에서 빠른 상태 변경
 - [x] API 명세 기반 연동 계층 + 앱 내장 Mock
-- [ ] 화면 / 상태관리 / 데이터 계층 분리
+- [x] 화면 / 상태관리 / 데이터 계층 분리
 - [ ] Release APK
 
 ### Advanced
@@ -702,6 +759,15 @@ Repository부터 `ApiClient`까지는 Mock 모드와 실서버 모드가 같은 
 | Mock·실서버 전환은 Gradle 프로퍼티로 함 | 코드를 고치지 않고 빌드 명령만으로 전환할 수 있음. 과제 APK는 서버 없이 동작해야 하므로 기본값은 Mock. 실서버를 고르고 주소를 빠뜨리면 빌드를 실패시켜 잘못된 앱이 만들어지지 않게 함 |
 | `MockServer`는 `object`가 아닌 `class` | 테스트마다 새 인스턴스를 만들어 다른 테스트가 바꾼 데이터에 영향받지 않게 하기 위함. 앱에서는 `AppContainer`가 하나만 만듦 |
 | 로그아웃은 앱이 보관한 토큰만 지움 | 명세에 로그아웃 API가 없음. Mock 서버의 토큰은 1시간 뒤 만료됨 |
+| 로그인·로그아웃·토큰 만료 시 화면 이동은 로그인 여부(`isLoggedIn`)를 보고 한 곳에서 정함 | 각 ViewModel이 성공·만료 시 이동을 직접 하면 토큰 만료 처리를 모든 화면의 모든 요청마다 넣어야 함. 세션을 지우면 로그인 화면으로 가도록 한 곳에서만 처리해, 새 화면이 생겨도 따로 처리할 필요가 없음 |
+| `401 UNAUTHORIZED`를 받으면 `ApiClient`가 세션을 지움 | 토큰 만료는 어느 요청에서든 생길 수 있으므로, 모든 요청이 지나는 곳에서 한 번만 처리함. 로그인 실패(`401 INVALID_CREDENTIALS`)는 세션을 지우지 않음 |
+| 다른 화면의 변경은 Repository의 변경 알림(`changes`)으로 반영 | 수정 화면이 결과를 이전 화면으로 넘기는 방식은 바로 앞 화면(상세)에만 전달되고 그 뒤의 목록에는 닿지 않음. 화면으로 돌아올 때마다 다시 요청하면 스크롤 위치와 받은 페이지가 사라짐. 변경 알림은 보고 있는 모든 화면이 각자 필요한 만큼만 반영할 수 있음 |
+| 목록에서 추가·삭제·필터 이탈·정렬 위치 변경은 받은 목록을 고치지 않고 첫 페이지부터 다시 받음 | 받은 목록에서 하나를 빼기만 하면 서버의 페이지 경계가 한 칸 밀려, 다음 페이지를 받을 때 할 일 하나를 건너뜀(테스트로 확인). 새 할 일이 정렬상 들어갈 자리도 서버만 앎. 마감일순에서 마감일을, 우선순위순에서 우선순위를 바꾸는 수정도 정렬 위치가 바뀌어 같은 문제가 생김. 받은 목록만 다시 정렬하면 화면 순서는 맞아도, 아직 받지 않은 페이지와의 경계는 서버만 알기 때문에 고칠 수 없음. 정렬 기준인 값이 그대로인 수정(목록의 상태 칩 등)은 경계가 밀리지 않으므로 바로 바꿈 |
+| 첫 페이지를 다시 받는 동안 다음 페이지 요청을 막음 | 두 요청이 겹치면 다음 페이지가 새 첫 페이지 뒤에 잘못 붙고, 진행 중인 요청을 하나만 기억하므로 조건을 바꿀 때 다시 받기 요청이 취소되지 않아 이전 조건의 목록이 새 화면을 덮어쓸 수 있음. 요청을 무시하기만 하면 목록 끝에 있던 사용자의 다음 페이지 요청이 사라지므로, 맨 아래를 로딩 상태로 두었다가 다 받으면 화면이 다시 요청하게 함 |
+| 요청 시간 제한은 15초 | 기본값은 제한이 없어 응답이 오지 않으면 로딩이 끝나지 않음. 모바일 네트워크의 일시적인 지연은 기다리되, 사용자가 앱이 멈췄다고 느끼기 전에 재시도 화면을 보여주는 선으로 정함 |
+| 저장·삭제 중에는 뒤로 가기를 막음 | 요청 중에 화면을 떠나면 결과(성공·실패)를 알 수 없음. 특히 실패를 모른 채 저장된 줄 알게 됨. 요청 시간 제한이 15초이므로 최대 15초 뒤에는 다시 누를 수 있음 |
+| 검증 에러는 저장을 한 번 누른 뒤부터 입력할 때마다 다시 보여줌 | 처음부터 보여주면 새 할 일 화면을 열자마자 "필수 입력" 에러가 보임. 저장할 때만 보여주면 고친 뒤에도 에러가 남아 있음. 저장 전에는 숨기고 그 뒤로는 바로 갱신해 두 문제를 피함 |
+| 삭제 요청이 `NotFound`이면 성공과 같이 처리 | 다른 기기에서 이미 지운 경우 등. 지우려던 목적은 이루어졌으므로 에러 대신 이전 화면으로 돌아감 |
 
 ---
 

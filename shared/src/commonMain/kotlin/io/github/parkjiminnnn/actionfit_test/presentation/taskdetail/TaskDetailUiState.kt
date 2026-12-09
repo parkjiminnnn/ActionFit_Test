@@ -21,5 +21,7 @@ sealed interface TaskDetailUiState {
         val task: Task,
         /** 삭제 요청 중. 수정·삭제를 다시 누르지 못하게 막는다. */
         val isDeleting: Boolean = false,
+        /** 삭제 요청 실패 문구. 할 일은 그대로 보여주고 스낵바로 알린 뒤 지운다. */
+        val deleteError: StringResource? = null,
     ) : TaskDetailUiState
 }

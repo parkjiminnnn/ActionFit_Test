@@ -1,83 +1,136 @@
 package io.github.parkjiminnnn.actionfit_test.presentation.navigation
 
-import actionfit_test.shared.generated.resources.Res
-import actionfit_test.shared.generated.resources.title_login
-import actionfit_test.shared.generated.resources.title_task_create
-import actionfit_test.shared.generated.resources.title_task_detail
-import actionfit_test.shared.generated.resources.title_task_edit
-import actionfit_test.shared.generated.resources.title_task_list
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.parkjiminnnn.actionfit_test.di.AppContainer
+import io.github.parkjiminnnn.actionfit_test.presentation.login.LoginScreen
+import io.github.parkjiminnnn.actionfit_test.presentation.login.LoginViewModel
+import io.github.parkjiminnnn.actionfit_test.presentation.taskdetail.TaskDetailScreen
+import io.github.parkjiminnnn.actionfit_test.presentation.taskdetail.TaskDetailViewModel
+import io.github.parkjiminnnn.actionfit_test.presentation.taskform.TaskFormScreen
+import io.github.parkjiminnnn.actionfit_test.presentation.taskform.TaskFormViewModel
+import io.github.parkjiminnnn.actionfit_test.presentation.tasklist.TaskListScreen
+import io.github.parkjiminnnn.actionfit_test.presentation.tasklist.TaskListViewModel
+import io.github.parkjiminnnn.actionfit_test.domain.usecase.SaveTaskUseCase
+import io.github.parkjiminnnn.actionfit_test.domain.usecase.ToggleTaskStatusUseCase
 import androidx.compose.ui.Modifier
+import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
-import org.jetbrains.compose.resources.stringResource
 
 /**
  * 앱 전체 화면 이동.
  *
  * 각 화면은 이동 방법을 모르고 콜백만 받는다. 어디로 이동할지는 이 파일에서만 정한다.
- * 현재는 [PlaceholderScreen]으로 흐름만 연결해 두었고, 화면별 이슈에서 실제 화면으로 교체한다.
+ *
+ * 로그인·로그아웃·토큰 만료에 따른 이동은 로그인 여부([io.github.parkjiminnnn.actionfit_test.domain.repository.AuthRepository.isLoggedIn])를 보고 여기서만 정한다.
+ * 그래서 로그인 화면은 성공 후 어디로 갈지, 다른 화면은 토큰이 만료됐을 때 어떻게 할지 알 필요가 없다.
  */
 @Composable
 fun AppNavHost(
+    container: AppContainer,
     modifier: Modifier = Modifier,
     navController: NavHostController = rememberNavController(),
 ) {
+    LaunchedEffect(navController) {
+        container.authRepository.isLoggedIn.collect { isLoggedIn ->
+            // 화면 그래프가 준비되기 전이면 아직 시작 화면(로그인)에 있는 것이므로 할 일이 없다.
+            val destination = navController.currentDestination ?: return@collect
+            val atLogin = destination.hasRoute<LoginRoute>()
+            when {
+                isLoggedIn && atLogin -> navController.navigateToTaskListClearingLogin()
+                !isLoggedIn && !atLogin -> navController.navigateToLoginClearingAll()
+            }
+        }
+    }
+
     NavHost(
         navController = navController,
         startDestination = LoginRoute,
         modifier = modifier,
     ) {
         composable<LoginRoute> {
-            PlaceholderScreen(
-                title = stringResource(Res.string.title_login),
-                actions =
-                    listOf(
-                        "로그인 성공" to { navController.navigateToTaskListClearingLogin() },
-                    ),
+            val viewModel = viewModel { LoginViewModel(container.authRepository) }
+            val state by viewModel.state.collectAsStateWithLifecycle()
+            LoginScreen(
+                state = state,
+                onEmailChange = viewModel::onEmailChange,
+                onPasswordChange = viewModel::onPasswordChange,
+                onLoginClick = viewModel::login,
             )
         }
 
         composable<TaskListRoute> {
-            PlaceholderScreen(
-                title = stringResource(Res.string.title_task_list),
-                actions =
-                    listOf(
-                        "할 일 t_1 열기" to { navController.navigate(TaskDetailRoute(taskId = "t_1")) },
-                        "할 일 추가" to { navController.navigate(TaskFormRoute()) },
-                        "로그아웃" to { navController.navigateToLoginClearingAll() },
-                    ),
+            val viewModel =
+                viewModel {
+                    TaskListViewModel(
+                        taskRepository = container.taskRepository,
+                        authRepository = container.authRepository,
+                        toggleTaskStatus = ToggleTaskStatusUseCase(container.taskRepository),
+                    )
+                }
+            val state by viewModel.state.collectAsStateWithLifecycle()
+            TaskListScreen(
+                state = state,
+                onStatusFilterSelect = viewModel::onStatusFilterSelect,
+                onSortSelect = viewModel::onSortSelect,
+                onOrderSelect = viewModel::onOrderSelect,
+                onTaskClick = { task -> navController.navigate(TaskDetailRoute(taskId = task.id)) },
+                onTaskStatusClick = viewModel::onTaskStatusClick,
+                onLoadMore = viewModel::loadMore,
+                onRetryLoadMore = viewModel::retryLoadMore,
+                onRetry = viewModel::retry,
+                onAddClick = { navController.navigate(TaskFormRoute()) },
+                onLogoutClick = viewModel::logout,
+                onMessageShown = viewModel::onMessageShown,
             )
         }
 
         composable<TaskDetailRoute> { entry ->
             val route = entry.toRoute<TaskDetailRoute>()
-            PlaceholderScreen(
-                title = stringResource(Res.string.title_task_detail) + " (${route.taskId})",
+            val viewModel = viewModel { TaskDetailViewModel(taskId = route.taskId, taskRepository = container.taskRepository) }
+            val state by viewModel.state.collectAsStateWithLifecycle()
+            LaunchedEffect(viewModel) { viewModel.deleted.collect { navController.popBackStack() } }
+            TaskDetailScreen(
+                state = state,
                 onBack = navController::navigateUp,
-                actions =
-                    listOf(
-                        "수정" to { navController.navigate(TaskFormRoute(taskId = route.taskId)) },
-                        "삭제 완료" to { navController.popBackStack() },
-                    ),
+                onRetry = viewModel::retry,
+                onEditClick = { navController.navigate(TaskFormRoute(taskId = route.taskId)) },
+                onDeleteConfirm = viewModel::delete,
+                onDeleteErrorShown = viewModel::onDeleteErrorShown,
             )
         }
 
         composable<TaskFormRoute> { entry ->
             val route = entry.toRoute<TaskFormRoute>()
-            val title =
-                if (route.taskId == null) {
-                    stringResource(Res.string.title_task_create)
-                } else {
-                    stringResource(Res.string.title_task_edit) + " (${route.taskId})"
+            val viewModel =
+                viewModel {
+                    TaskFormViewModel(
+                        taskId = route.taskId,
+                        taskRepository = container.taskRepository,
+                        saveTask = SaveTaskUseCase(container.taskRepository),
+                    )
                 }
-            PlaceholderScreen(
-                title = title,
+            val state by viewModel.state.collectAsStateWithLifecycle()
+            // 목록·상세는 변경 알림으로 저장 결과를 반영하므로 결과를 넘기지 않고 돌아가기만 한다.
+            LaunchedEffect(viewModel) { viewModel.saved.collect { navController.popBackStack() } }
+            TaskFormScreen(
+                state = state,
                 onBack = navController::navigateUp,
-                actions = listOf("저장 완료" to { navController.popBackStack() }),
+                onRetry = viewModel::retry,
+                onTitleChange = viewModel::onTitleChange,
+                onDescriptionChange = viewModel::onDescriptionChange,
+                onStatusSelect = viewModel::onStatusSelect,
+                onPrioritySelect = viewModel::onPrioritySelect,
+                onDueDateChange = viewModel::onDueDateChange,
+                onSave = viewModel::save,
+                onSaveErrorShown = viewModel::onSaveErrorShown,
             )
         }
     }

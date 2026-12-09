@@ -115,6 +115,30 @@ class ApiClientTest {
         }
 
     @Test
+    fun 토큰이_만료되면_보관한_세션을_지운다() =
+        runTest {
+            sessionStorage.save(session("expired"))
+
+            assertFailsWith<DomainError.Unauthorized> {
+                client { error(HttpStatusCode.Unauthorized, "UNAUTHORIZED") }.request<UserResponse> { url("x") }
+            }
+
+            assertNull(sessionStorage.get())
+        }
+
+    @Test
+    fun 토큰_만료가_아닌_실패는_세션을_지우지_않는다() =
+        runTest {
+            sessionStorage.save(session("valid"))
+
+            assertFailsWith<DomainError.NotFound> {
+                client { error(HttpStatusCode.NotFound, "NOT_FOUND") }.request<UserResponse> { url("x") }
+            }
+
+            assertEquals("valid", sessionStorage.get()?.accessToken)
+        }
+
+    @Test
     fun 검증_실패는_필드별_에러로_바꾼다() =
         runTest {
             val fields = """{ "title": { "code": "REQUIRED", "message": "제목을 입력하세요" } }"""
@@ -168,6 +192,20 @@ class ApiClientTest {
             assertFailsWith<DomainError.Network> {
                 client { throw IOException("연결 실패") }.request<UserResponse> { url("x") }
             }
+        }
+
+    @Test
+    fun 응답이_제한_시간을_넘으면_Network() =
+        runTest {
+            val client =
+                ApiClient(
+                    baseUrl = "https://api.test/",
+                    sessionStorage = sessionStorage,
+                    engine = MockEngine { awaitCancellation() },
+                    requestTimeoutMillis = 100,
+                )
+
+            assertFailsWith<DomainError.Network> { client.request<UserResponse> { url("x") } }
         }
 
     @Test

@@ -6,7 +6,10 @@ import io.github.parkjiminnnn.actionfit_test.data.session.InMemorySessionStorage
 import io.github.parkjiminnnn.actionfit_test.domain.error.DomainError
 import io.github.parkjiminnnn.actionfit_test.domain.model.UserRole
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.flow.first
 import kotlin.test.Test
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
@@ -63,5 +66,17 @@ class AuthRepositoryImplTest {
 
             assertNull(sessionStorage.get())
             assertFailsWith<DomainError.Unauthorized> { repository.currentUser() }
+        }
+
+    @Test
+    fun 로그인_여부는_로그인과_로그아웃을_따라간다() =
+        runTest {
+            assertFalse(repository.isLoggedIn.first())
+
+            repository.login("user1@actionfit.test", "password1")
+            assertTrue(repository.isLoggedIn.first())
+
+            repository.logout()
+            assertFalse(repository.isLoggedIn.first())
         }
 }

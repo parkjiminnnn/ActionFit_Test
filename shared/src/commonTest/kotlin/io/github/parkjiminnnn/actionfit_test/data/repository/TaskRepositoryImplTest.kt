@@ -16,7 +16,10 @@ import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
 import io.ktor.http.headersOf
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import io.github.parkjiminnnn.actionfit_test.domain.model.TaskChange
 import kotlinx.datetime.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -156,5 +159,23 @@ class TaskRepositoryImplTest {
             val repository = TaskRepositoryImpl(ApiClient("https://api.test/", sessionStorage, engine))
 
             assertFailsWith<DomainError.Server> { repository.getTask("t_1") }
+        }
+
+    @Test
+    fun 바꾸는_요청이_성공하면_바뀐_내용을_알리고_실패하면_알리지_않는다() =
+        runTest {
+            auth.login("user1@actionfit.test", "password1")
+            val changes = mutableListOf<TaskChange>()
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { repository.changes.collect { changes += it } }
+
+            val created = repository.createTask(form)
+            val updated = repository.changeStatus(created.id, TaskStatus.DONE)
+            repository.deleteTask(created.id)
+            assertFailsWith<DomainError.NotFound> { repository.deleteTask(created.id) }
+
+            assertEquals(
+                listOf(TaskChange.Created(created), TaskChange.Updated(updated), TaskChange.Deleted(created.id)),
+                changes,
+            )
         }
 }
