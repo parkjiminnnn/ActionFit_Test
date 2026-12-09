@@ -4,7 +4,7 @@ Kotlin Multiplatform + Compose Multiplatform으로 만든 할 일(Task) 관리 �
 서버 없이 앱 내장 Mock API로 동작하며, 설정 변경만으로 실서버로 전환할 수 있는 구조를 목표로 합니다.
 
 > 문서는 작업 진행에 따라 계속 채워집니다. 현재는 모든 화면이 ViewModel로 데이터 계층과 연결되어 앱 내장 Mock 서버로 동작합니다. Required 항목과
-> Release 빌드 설정, 로그인 세션 암호화 저장(Android Keystore)까지 반영되어 있습니다. 저장한 세션을 앱 시작 때 읽어 자동 로그인하는 기능은 아직 없습니다.
+> Release 빌드 설정, 로그인 세션 암호화 저장(Android Keystore), Mock 서버 데이터의 로컬 저장(Room)까지 반영되어 있습니다. 저장한 세션을 앱 시작 때 읽어 자동 로그인하는 기능은 아직 없습니다.
 
 ## 목차
 
@@ -28,7 +28,7 @@ Kotlin Multiplatform + Compose Multiplatform으로 만든 할 일(Task) 관리 �
 | 화면 이동    | Navigation Compose 2.10.0 (JetBrains KMP)                             | `@Serializable` 경로로 화면과 인자를 타입 안전하게 전달하고, 뒤로 가기·화면 회전 시 상태 보존·화면별 ViewModel 범위를 기본 지원합니다.                                                                                                    |
 | 상태 관리    | Lifecycle ViewModel 2.11.0 (JetBrains KMP), kotlinx-coroutines `Flow` | 화면 상태를 `commonMain`의 ViewModel에 두어 화면 회전에도 유지합니다. 상태는 `StateFlow`로 내보내고 화면은 `collectAsStateWithLifecycle`로 받아, 앱이 백그라운드에 있을 때는 받지 않습니다.                                                      |
 | 뒤로 가기 처리 | NavigationEvent Compose 1.1.0 (JetBrains KMP)                         | 저장·삭제 요청 중에 시스템 뒤로 가기를 막는 데 사용합니다. `commonMain`에서 쓸 수 있는 뒤로 가기 API이며, Navigation Compose도 내부에서 이 라이브러리를 사용합니다.                                                                               |
-| 로컬 저장    | Room 2.8.5 (KMP), KSP 2.3.15                                          | 앱을 다시 실행해도 남아야 하는 데이터(로그인 세션)를 SQLite에 저장합니다. DB 정의를 `commonMain`에 둘 수 있고, Android Studio의 Database Inspector로 저장된 값을 바로 확인할 수 있습니다. KSP는 Room이 DB·DAO 구현 코드를 컴파일할 때 만드는 데 사용합니다.            |
+| 로컬 저장    | Room 2.8.5 (KMP), KSP 2.3.15                                          | 앱을 다시 실행해도 남아야 하는 데이터(로그인 세션, Mock 서버의 사용자·할 일·토큰)를 SQLite에 저장합니다. DB 정의를 `commonMain`에 둘 수 있고, Android Studio의 Database Inspector로 저장된 값을 바로 확인할 수 있습니다. KSP는 Room이 DB·DAO 구현 코드를 컴파일할 때 만드는 데 사용합니다.            |
 | 네트워크     | Ktor Client 3.6.2 (core, content-negotiation, OkHttp 엔진, Mock 엔진)     | `commonMain`에서 쓸 수 있는 HTTP 클라이언트입니다(Retrofit은 JVM 전용이라 공통 코드에서 쓸 수 없음). 요청을 만드는 코드는 공통으로 두고, 실제 송수신만 엔진에 맡깁니다. Android는 OkHttp 엔진으로 실서버와 통신하고, Mock 모드와 테스트는 Mock 엔진을 넣어 앱 내장 Mock 서버로 보냅니다. |
 | 직렬화      | kotlinx-serialization 1.13.0                                          | 화면 경로 직렬화와 API 요청·응답(JSON) 변환에 같은 라이브러리를 사용합니다. Ktor의 content-negotiation과 연결해 요청 본문을 JSON으로 보냅니다.                                                                                           |
 | 날짜       | kotlinx-datetime 0.8.0                                                | 마감일(`LocalDate`)과 날짜 표시 형식을 플랫폼 구분 없이 다룹니다. 시각은 Kotlin 표준 라이브러리 `kotlin.time.Instant`를 사용합니다.                                                                                                |
@@ -62,7 +62,7 @@ flowchart LR
 
 - `ActionFitApplication`: 의존성 컨테이너(`AppContainer`)를 앱 프로세스당 하나만 만듭니다. 빌드 설정(`BuildConfig.USE_MOCK`)에
   따라 Mock 서버와 실서버 중 하나를 고릅니다. 로그인 세션은 Keystore로 암호화해 앱 DB에 저장하는 저장소(`encryptedSessionStorage`)를
-  넣습니다.
+  넣습니다. Mock 모드에서는 Mock 서버 데이터를 Mock 서버 DB에 저장하는 저장소(`roomMockStore`)도 넣습니다.
 - `MainActivity`: 화면(`App()`)을 띄웁니다.
 
 ```
@@ -84,6 +84,7 @@ shared/src/commonMain/
       local/        앱 로컬 DB(Room)
       repository/   Repository 구현
       mock/         앱 내장 Mock 서버
+        local/      Mock 서버 DB(Room)
     presentation/
       theme/        색상, 테마
       navigation/   화면 경로, 화면 이동
@@ -102,6 +103,7 @@ shared/src/commonMain/
 shared/src/androidMain/   Android 전용 구현
   data/session/KeystoreSessionCipher.kt   Keystore AES-GCM 암호화
   di/EncryptedSessionStorageFactory.kt    앱 DB와 암호화 세션 저장소 생성
+  di/MockStoreFactory.kt                  Mock 서버 DB와 저장소 생성(Mock 모드만)
 
 shared/schemas/            Room DB 구조(버전별 JSON)
 ```
@@ -468,7 +470,7 @@ Repository부터 `ApiClient`까지는 Mock 모드와 실서버 모드가 같은 
 
 #### Mock 서버
 
-- 데이터는 메모리에만 있습니다. 앱 프로세스가 끝나면 초기 데이터로 돌아갑니다.
+- 앱은 데이터를 Mock 서버 DB(`mock_server.db`)에 저장해, 앱을 다시 켜도 남습니다. 처음 실행할 때(사용자 테이블이 비어 있을 때)만 초기 데이터를 넣습니다. 테스트는 메모리 저장소를 써서 테스트마다 초기 데이터로 시작합니다.
 - 요청은 한 번에 하나씩 처리해(`Mutex`) 동시에 요청이 와도 데이터가 꼬이지 않습니다.
 - 토큰은 로그인할 때 발급하고 1시간 뒤 만료됩니다. 만료된 토큰으로 요청하면 `401 UNAUTHORIZED`로 응답합니다.
 - 생성·수정 요청은 앱과 같은 도메인 검증기(`TaskValidator`)로 다시 검사합니다.
@@ -747,6 +749,8 @@ Release APK는 서명 키로 서명해야 만들어집니다. 서명 키와 비�
 앱을 실행한 채로 Android Studio의 **View → Tool Windows → App Inspection → Database Inspector**를 열면 앱 DB(
 `app.db`)를 볼 수 있습니다. 로그인하면 `session` 테이블에 암호화된 세션 한 행이 생기고(평문 토큰·이메일은 보이지 않음), 로그아웃하면 지워집니다.
 
+Mock 모드에서는 Mock 서버 DB(`mock_server.db`)도 함께 보입니다. `users`, `tasks`, `tokens` 테이블에 Mock 서버의 사용자, 할 일, 발급한 토큰이 저장됩니다. 실서버라면 서버에 있을 데이터이므로 앱 DB와 나눠 두었습니다.
+
 ### Mock 모드 (기본)
 
 옵션 없이 빌드하면 앱 내장 Mock 서버로 동작합니다. 서버나 네트워크가 필요 없습니다.
@@ -758,7 +762,7 @@ Release APK는 서명 키로 서명해야 만들어집니다. 서명 키와 비�
 | `admin@actionfit.test` | `admin1234` | 관리자 | admin | 없음     |
 
 - 계정과 할 일 5개는 과제 부록 B의 더미 데이터이고, 페이지네이션을 확인할 수 있도록 할 일을 추가로 넣었습니다(`MockSeedData`).
-- 데이터는 메모리에만 있어서, 앱을 완전히 종료하면 초기 데이터로 돌아갑니다. 화면 회전으로는 사라지지 않습니다.
+- 데이터는 기기의 Mock 서버 DB에 저장되어, 앱을 완전히 종료했다가 다시 켜도 남습니다. 초기 데이터로 되돌리려면 앱 데이터를 지우거나 앱을 다시 설치합니다.
 
 ### 실서버로 전환
 
@@ -833,6 +837,9 @@ Release APK는 서명 키로 서명해야 만들어집니다. 서명 키와 비�
 | 판단                                     | 이유                                                                          |
 |----------------------------------------|-----------------------------------------------------------------------------|
 | Mock 서버를 HTTP 단계(Ktor Mock 엔진)에 둠      | Mock 모드에서도 `ApiClient`·JSON·에러 변환을 그대로 거침. 실서버와의 차이가 엔진과 Base URL뿐임         |
+| Mock 서버 데이터는 저장소 인터페이스(`MockStore`) 뒤에 두고, 앱은 Room·테스트는 메모리 구현을 씀 | 응답 규칙은 그대로 두고 데이터를 읽고 쓰는 곳만 바꿈. PC에서 도는 테스트는 Room DB를 만들 수 없어 메모리 구현을 쓰고, Room 구현은 기기 테스트로 확인함 |
+| Mock 초기 데이터는 사용자 테이블이 비어 있을 때만 넣음 | 할 일 테이블로 판단하면, 할 일을 모두 지운 뒤 앱을 다시 켰을 때 초기 데이터가 다시 들어감 |
+| Mock 서버 토큰은 순번이 아닌 무작위 값으로 발급 | 토큰이 앱을 다시 켜도 남으므로, 순번으로 만들면 다시 켰을 때 이전에 발급한 토큰과 겹칠 수 있음 |
 | 실서버 엔진은 Ktor 자동 선택에 맡김                 | 플랫폼별 코드 없이 엔진 의존성(Android는 OkHttp)만으로 정해짐. OkHttp가 선택되는지 테스트로 확인함           |
 | DTO와 도메인 모델 분리                         | API 형식(문자열 상태·날짜)이 바뀌어도 변환 코드만 고치면 됨                                        |
 | 수정은 전체 필드, 상태 변경은 `status`만 전송         | PATCH에서 `null`이 "변경 안 함"인지 "값 삭제"인지 구분할 수 없는 문제를 피함                         |

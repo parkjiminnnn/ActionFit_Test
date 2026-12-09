@@ -1,6 +1,8 @@
 package io.github.parkjiminnnn.actionfit_test.di
 
+import io.github.parkjiminnnn.actionfit_test.data.mock.InMemoryMockStore
 import io.github.parkjiminnnn.actionfit_test.data.mock.MockServer
+import io.github.parkjiminnnn.actionfit_test.data.mock.MockStore
 import io.github.parkjiminnnn.actionfit_test.data.remote.ApiClient
 import io.github.parkjiminnnn.actionfit_test.data.repository.AuthRepositoryImpl
 import io.github.parkjiminnnn.actionfit_test.data.repository.TaskRepositoryImpl
@@ -31,9 +33,12 @@ class AppContainer internal constructor(
          * 앱 내장 Mock 서버와 통신한다. 네트워크를 쓰지 않는다.
          *
          * @param sessionStorage 앱은 암호화 저장소를 넣는다. 테스트는 기본값(메모리)을 쓴다.
+         * @param mockStore Mock 서버의 데이터 저장소. 앱은 Room 저장소를 넣어 앱을 다시 켜도 데이터가 남게 한다. 테스트는 기본값(메모리)을 쓴다.
          */
-        fun mock(sessionStorage: SessionStorage = InMemorySessionStorage()): AppContainer =
-            AppContainer(MockServer.BASE_URL, MockServer().engine, sessionStorage)
+        fun mock(
+            sessionStorage: SessionStorage = InMemorySessionStorage(),
+            mockStore: MockStore = InMemoryMockStore(),
+        ): AppContainer = AppContainer(MockServer.BASE_URL, MockServer(store = mockStore).engine, sessionStorage)
 
         /** 실서버와 통신한다. [baseUrl]은 `/`로 끝나야 한다. 예: `https://api.example.com/api/v1/` */
         fun real(
